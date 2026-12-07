@@ -31,14 +31,16 @@ O jogo salva sozinho no navegador a cada cinco ciclos de estações. No menu dá
 - **Custos**: descobertas, viradas de era, prédios, estradas, pontes, barcos e consertos gastam material.
 - **Números do povo**: oito valores e seis mazelas mudam com escolhas, acontecimentos e modo de vida. O painel mostra os motivos.
 - **Tempo**: a história começa em 12.000 a.C. Um ciclo de quatro estações vale séculos no Neolítico e um ano na Era Digital.
-- **Outros povos**: o mundo nasce com 2 a 16 povos, conforme a terra habitável. Cada um é uma sociedade completa, com território próprio, e o contato depende da distância, da era e dos barcos. Há comércio, aliança, guerra, paz, absorção e embaixadas. Ideias de povos conhecidos barateiam descobertas.
+- **Religião**: deuses nascem de fenômenos inexplicados, formam panteões, viram fé única ou dão lugar ao Estado laico. Cultos viajam com o comércio; divindades em comum aproximam povos e crenças rivais podem virar guerra santa. Um Estado laico resiste a governos religiosos, mas ainda usa a fé para unir, negociar ou inflamar.
+- **População**: cada família simulada representa cada vez mais gente, de dezenas na Pré-história a milhões na Era Moderna. Os bonecos na tela são uma amostra.
+- **Outros povos**: você escolhe quantos, até o limite da terra habitável (de 2 no mapa Pequeno a 16 no Gigante). Cada um é uma sociedade completa, com território próprio, e o contato depende da distância, da era e dos barcos. Há comércio, aliança, guerra, paz, absorção e embaixadas. Ideias de povos conhecidos barateiam descobertas.
 - **Escassez**: faltar um recurso por muito tempo leva a negociar, tomar de um vizinho conhecido, mudar de terra ou definhar.
-- **Governos**: 74 formas, com pré-requisitos.
+- **Governos**: 74 formas. Uma só é adotada se o povo a conhece, pelo estudo ou por um vizinho, e se algo provoca a mudança: alguém que a defenda, uma figura influente, uma revolta ou a sua proposta de reforma.
 - **Sociedades alternativas**: nove caminhos (steampunk, cyberpunk, solarpunk...) com marcos próprios em cada era. Quem escolhe um só é chamado a mudar quando há uma fusão que combina, como solarpunk com biopunk.
 - **Mitos**: antes do método científico, um vulcão ou um eclipse é um recado. A leitura que o povo faz vira crença e pode mudar seu rumo.
 - **Gênios e figuras**: gênios impulsionam a própria área, e polímatas, várias. Pacifistas, conquistadores, tiranos e outros arquétipos surgem conforme a direção da sociedade. Todos os nomes são inventados.
 - **Visitantes do céu**: raros. A reação e a pontuação da sociedade decidem entre simbiose, culto, parasitismo, guerra ou partida.
-- **Desastres**: naturais ou causados pela sociedade. O painel mostra a chance, a causa e o estrago possível. A destruição depende do desastre e do material. Vulcões longe das cidades mudam a paisagem sem avisar. Em velocidades altas, os avisos ficam só na crônica.
+- **Desastres**: naturais ou causados pela sociedade. O painel mostra a chance, a causa e o estrago possível. O estrago segue o material: enchente leva plantações e casas de barro e poupa a pedra, tremor derruba adobe e tijolo, vento leva palha. Vulcões longe das cidades mudam a paisagem sem avisar. Em velocidades altas, os avisos ficam só na crônica.
 
 ## Código
 
@@ -54,6 +56,7 @@ JavaScript puro, sem dependências nem build. Arte e música são geradas por c�
 | `js/sim.js` | Simulação: economia, população, ambiente, desastres e política. Não depende do navegador. |
 | `js/events.js` | Mitos, gênios, figuras e visitantes |
 | `js/planet.js` | Vários povos no mesmo mundo: território, relações, guerras e vulcões distantes |
+| `js/faith.js` | Religião: deuses, devoção, Estado laico e fé entre os povos |
 | `js/sprites.js` | Pixel art procedural |
 | `js/render.js` | Desenho do mapa, pessoas, clima e efeitos |
 | `js/orbit.js` | Vista do espaço: globo e disco |

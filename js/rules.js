@@ -42,6 +42,18 @@ var SS = globalThis.SS || (globalThis.SS = {});
   };
   const BASE = { 4: 480, 5: 820, 6: 1400, 7: 2400, 8: 4000, 9: 6200 };
   for (const p in MARCOS) for (const e in MARCOS[p]) { const [name, desc, mods] = MARCOS[p][e], m = { ...mods }; delete m.work; TECHS[p + '_' + e] = { id: p + '_' + e, path: p, name, era: +e, cost: BASE[e], desc, mods: m, aff: { curio: .5 }, mat: ['solar', 'bio', 'jardim', 'lunar', 'recomeco'].includes(p) ? { wood: .7, stone: .4 } : ['arcano', 'gaslamp', 'tecnomagia'].includes(p) ? { stone: .9, metal: .3 } : { metal: .9, wood: .3 } }; }
+  /* ---------- escala da população ----------
+     A simulação trabalha com algumas centenas de famílias por povo. Cada uma representa cada vez mais gente conforme a sociedade se adensa,
+     como nos jogos de cidade: a conta é estatística, e os bonecos na tela são só uma amostra. */
+  const MULT = [1, 4, 18, 70, 140, 320, 1800, 9000, 22000, 40000];
+  const fmtPop = n => { n = Math.round(n); if (n < 1000) return String(n); if (n < 1e5) { const k = n < 1e4 ? 10 : 100; return (Math.round(n / k) * k).toLocaleString('pt-BR'); } if (n < 1e6) return Math.round(n / 1e3) + ' mil'; return (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace('.', ',') + (n < 1.95e6 ? ' milhão' : ' milhões'); };
+
+  /* ---------- ideias de governo ----------
+     Ninguém adota o que não conhece. Uma forma de governo chega pelo estudo, por um povo conhecido que viva assim ou por alguém que a defenda. */
+  const IDEAS = {
+    ritual: ['rei_sacerdote', 'teocracia'], agricultura: ['hereditaria', 'confederacao'], muralhas: ['rei_guerreiro', 'imperio', 'feudalismo', 'estratocracia'], escrita: ['kritarquia', 'burocracia', 'republica', 'eletiva', 'diarquia', 'aristocracia'], filosofia: ['democracia_direta', 'demarquia', 'noocracia', 'timocracia', 'tirania', 'oligarquia'], moeda: ['plutocracia', 'mercante', 'cidade_estado'], monumental: ['absoluta', 'califado'], guildas: ['comuna'], universidade: ['meritocracia', 'esclarecido'],
+    imprensa: ['constitucional', 'liberal', 'presidencial', 'parlamentar', 'rep_federal'], artes: ['anarquia', 'minarquia'], vapor: ['socialismo', 'sindicalismo', 'comunismo', 'conselhos'], medicina: ['socialdemocracia'], eletricidade: ['unipartidario', 'ditadura', 'autocracia', 'fascismo'], ecologia: ['ecodemocracia', 'municipalismo'], computador: ['tecnocracia', 'algocracia', 'ia', 'totalitario', 'policial', 'semipresidencial'], internet: ['liquida', 'tecnofeudal', 'corporatocracia', 'anarcocap'], propulsao: ['federacao', 'imperio_estelar'], habitats: ['nomades', 'mente'],
+  }, IDEA_FROM = {}; for (const t in IDEAS) for (const g of IDEAS[t]) IDEA_FROM[g] = t;
   const TECH_UNITS = [7, 18, 30, 42, 54, 68, 84, 100, 118, 140]; // materiais gastos numa descoberta de cada era
   // Reformar a cidade para entrar na era seguinte também custa
   const ERA_COST = [{ wood: 18, stone: 6 }, { wood: 34, stone: 16 }, { wood: 44, stone: 40 }, { wood: 50, stone: 64, metal: 10 }, { wood: 70, stone: 70, metal: 24 }, { wood: 80, stone: 90, metal: 40 }, { wood: 60, stone: 110, metal: 80 }, { wood: 50, stone: 130, metal: 120 }, { wood: 40, stone: 140, metal: 170 }];
@@ -92,12 +104,12 @@ var SS = globalThis.SS || (globalThis.SS = {});
     a('coop', 'Desigualdade', -(Math.max(0, I.inequal - 25)) * .35); a('coop', 'Passar fome juntos', S.eff.drought || S.eff.winter ? 10 : 0); a('coop', 'Comércio', -sh('trader') * 70);
     a('liberty', 'Escolas', c.school * 10); a('liberty', 'Vigilância dos guardas', -c.guard * 9); a('liberty', 'Intolerância', -Math.max(0, I.intol - 25) * .25);
     a('curio', 'Estudiosos', Math.min(16, sh('scholar') * 90)); a('curio', 'Viagens de barco', Math.min(8, S.boats.length * 1.6)); a('curio', 'Fanatismo', -Math.max(0, I.fanat - 25) * .3);
-    a('faith', 'Templos', c.temple * 13); a('faith', 'Escolas', -c.school * 11); a('faith', 'Desastres recentes', S.month - S.lastDis < 60 ? 5 : 0);
+    a('faith', 'Templos', c.temple * 8); a('faith', 'Escolas', -c.school * 11); a('faith', 'Desastres recentes', S.month - S.lastDis < 60 ? 5 : 0);
     a('milit', 'Guardas', c.guard * 9); a('milit', 'Ataques sofridos', Math.min(14, (S.disCount.saque || 0) * 3)); a('milit', 'Anos de paz', S.era > 5 ? -8 : 0);
     a('eco', 'Viver da mata', Math.min(12, sh('forager') * 26)); a('eco', 'Cortar madeira', -Math.min(10, sh('lumber') * 45)); a('eco', 'Minas e fábricas', -Math.min(14, (sh('miner') + sh('artisan')) * 45)); a('eco', 'Ver a mata sumir', st.deforest > .4 ? (st.deforest - .4) * 30 : 0); a('eco', 'Poluição', Math.min(14, Math.max(0, st.poll - 8) * 1.2));
     a('work', 'Lavoura', Math.min(10, sh('farmer') * 22)); a('work', 'Oficinas', Math.min(10, sh('artisan') * 50)); a('work', 'Fartura', st.foodMonths > 7 ? -7 : 0); a('work', 'Jardins e festas', -c.park * 6);
     a('birth', 'Espaço para crescer', st.pop / st.house < .8 ? 6 : -4); a('birth', 'Vida urbana', S.era > 5 ? -(S.era - 5) * 4 : 0);
     return L;
   }
-  Object.assign(SS, { TECH_UNITS, ERA_COST, BOATS, ROAD_COST, BRIDGE_COST, lacking, influences });
+  Object.assign(SS, { MULT, fmtPop, IDEAS, IDEA_FROM, TECH_UNITS, ERA_COST, BOATS, ROAD_COST, BRIDGE_COST, lacking, influences });
 })();

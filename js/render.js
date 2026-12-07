@@ -36,12 +36,12 @@ var SS = globalThis.SS || (globalThis.SS = {});
       this.glow = this.makeGlow(); this.resize();
     }
     makeGlow() { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); for (const [r, a] of [[46, .22], [36, .25], [26, .3], [17, .4]]) { x.fillStyle = `rgba(255,255,255,${a})`; for (let j = -r; j < r; j += 2) { const w = Math.floor(Math.sqrt(r * r - j * j) / 2) * 2; x.fillRect(48 - w, 48 + j, w * 2, 2); } } return c; }
-    setWorld(w, sim) { this.w = w; this.sim = sim; this.chunks.clear(); this.sig = new Int32Array(w.n).fill(-1); this.actors.clear(); this.fx = []; this.parts = []; this.sel = null; this.spawnAnimals(); this.boats = []; w.allDirty = true; if (w.form === 'regional') this.orbit = false;
+    setWorld(w, sim) { this.w = w; this.sim = sim; this.chunks.clear(); (this.scenes ||= new Map()).clear(); this.sig = new Int32Array(w.n).fill(-1); this.actors.clear(); this.fx = []; this.parts = []; this.sel = null; this.spawnAnimals(); this.boats = []; w.allDirty = true; if (w.form === 'regional') this.orbit = false;
       // Hemisfério oposto ao da cidade: lá as estações são trocadas
       this.flip = null; if (w.form !== 'regional' && sim) { const s0 = w.place(sim.S.cx, sim.S.cy).south; this.flip = new Uint8Array(w.n); for (let i = 0; i < w.n; i++) this.flip[i] = w.place(i % w.W, i / w.W | 0).south !== s0 ? 1 : 0; }
     }
     // Num planeta esférico, a cópia de x mais próxima da câmera
-    near(x) { const L = this.w.W * TS; return this.w.wrap ? x + L * Math.round((this.cam.x - x) / L) : x; }
+    near(x) { if (this.still) return x; const L = this.w.W * TS; return this.w.wrap ? x + L * Math.round((this.cam.x - x) / L) : x; }
     resize() { const d = Math.min(3, window.devicePixelRatio || 1), r = this.cv.getBoundingClientRect(); this.dpr = d; this.cv.width = Math.max(1, Math.round(r.width * d)); this.cv.height = Math.max(1, Math.round(r.height * d)); }
     get sims() { return this.sim?.planet ? this.sim.planet.sims : this.sim ? [this.sim] : []; }
     // Executa algo com outro povo no lugar do jogador (cores, era, frota)
@@ -65,19 +65,41 @@ var SS = globalThis.SS || (globalThis.SS = {});
     tileSig(i) { const w = this.w; return w.terr[i] | (w.road[i] << 5) | ((Math.min(90, w.poll[i]) / 14 | 0) << 7) | (w.road[i] ? (this.styles?.[w.own[i]] ?? this.styles?.[0] ?? 0) << 10 : 0); }
     flushDirty() {
       const w = this.w, st = []; for (const s of this.sims) st[s.S.tag || 1] = roadStyle(s.S); st[0] = this.sim ? roadStyle(this.sim.S) : 0; const era = st.join(); this.styles = st;
-      if (w.allDirty || era !== this.roadEra) { this.roadEra = era; w.allDirty = false; w.dirty.clear(); for (const c of this.chunks.values()) c.stale = true; for (let i = 0; i < w.n; i++) this.sig[i] = this.tileSig(i); return; }
+      if (w.allDirty || era !== this.roadEra) { this.roadEra = era; w.allDirty = false; w.dirty.clear(); for (const c of this.chunks.values()) c.stale = true; for (const c of this.scenes.values()) { c.stale = true; c.t -= 9; } for (let i = 0; i < w.n; i++) this.sig[i] = this.tileSig(i); return; }
       if (!w.dirty.size) return;
-      for (const i of w.dirty) { const s = this.tileSig(i); if (s === this.sig[i]) continue; this.sig[i] = s; const x = i % w.W, y = i / w.W | 0; for (const cx of new Set([this.ccx((x - 1) >> 4), x >> 4, this.ccx((x + 1) >> 4)])) for (const cy of new Set([(y - 1) >> 4, y >> 4, (y + 1) >> 4])) for (let s = 0; s < 5; s++) { const c = this.chunks.get(cx + 8 + (cy + 8) * 64 + s * 4096); if (c) c.stale = true; } }
+      for (const i of w.dirty) { if (this.scenes.size) this.touchScene(i); const s = this.tileSig(i); if (s === this.sig[i]) continue; this.sig[i] = s; const x = i % w.W, y = i / w.W | 0; for (const cx of new Set([this.ccx((x - 1) >> 4), x >> 4, this.ccx((x + 1) >> 4)])) for (const cy of new Set([(y - 1) >> 4, y >> 4, (y + 1) >> 4])) for (let s = 0; s < 5; s++) { const c = this.chunks.get(cx + 8 + (cy + 8) * 64 + s * 4096); if (c) c.stale = true; } }
       w.dirty.clear();
     }
+    sceneKey(cx, cy) { return this.ccx(cx) + 8 + (cy + 8) * 64; }
+    touchScene(i) { const x = (i % this.w.W) >> 4, y = (i / this.w.W | 0) >> 4; for (const q of [y, y - 1]) { const s = this.scenes.get(this.sceneKey(x, q)); if (s) s.stale = true; } }
+    scene(cx, cy, sea) {
+      const k = this.sceneKey(cx, cy), now = this.t; let s = this.scenes.get(k); if (s) s.used = now; const old = s && (s.sea !== sea || (s.stale && now - s.t > 1.2) || now - s.t > 25); if (s && !old) return s.c;
+      if (performance.now() - this.t0 > (s ? 5 : 11)) return s ? s.c : null; // sem tempo neste quadro: usa o que houver
+      if (!s) { if (this.scenes.size > 330) { let a = null; for (const [q, v] of this.scenes) if (!a || v.used < a[1].used) a = [q, v]; this.scenes.delete(a[0]); } s = { c: document.createElement('canvas'), used: now }; s.c.width = s.c.height = CP; s.x = s.c.getContext('2d'); this.scenes.set(k, s); }
+      s.stale = false; s.sea = sea; s.t = now + Math.random() * 4; this.paintScene(s.x, this.ccx(cx), cy, sea); return s.c;
+    }
+    paintScene(x, cx, cy, sea) {
+      const { w } = this, b0 = this.b, ox0 = this.ox, oy0 = this.oy, ox = cx * CP, oy = cy * CP, bud = this.budget; this.budget = 1; x.drawImage(this.chunk(cx, cy, sea), 0, 0); this.budget = bud; this.b = x; this.ox = ox; this.oy = oy; this.still = true;
+      const img = (c, X, Y) => x.drawImage(c, Math.round(X) - ox, Math.round(Y) - oy), rows = new Map(), put = (y, f) => { let a = rows.get(y); if (!a) rows.set(y, a = []); a.push(f); }, tx0 = cx * CT - 2, tx1 = cx * CT + CT + 1, ty0 = cy * CT - 2, ty1 = cy * CT + CT + 6, sh = this.shadow();
+      for (const sm of this.sims) for (const bd of sm.S.blds) { const s = BLD[bd.t].size; if (bd.x + s < tx0 || bd.x > tx1 || bd.y + s < ty0 || bd.y > ty1) continue; const gov = sm.S.gov; if (w.soft[w.i(bd.x, bd.y)] && bd.p >= 1) { img(Sprites.ground(bd.t, bd.lv, this.season(w.i(bd.x, bd.y), sea), gov), bd.x * TS, bd.y * TS); continue; } put(bd.y + s - 1, { y: (bd.y + s) * TS - 1, f: () => this.as(sm, () => this.drawBld(bd, gov, 0)) }); }
+      for (const i of w.volc) if (w.terr[i] === T.PEAK) { const X = i % w.W, Y = i / w.W | 0; if (X > tx0 - 2 && X < tx1 + 2 && Y >= ty0 && Y <= ty1) put(Y, { y: Y * TS + 16, f: () => img(Sprites.volcano(0), X * TS - 22, Y * TS - 28) }); }
+      for (let y = Math.max(0, ty0); y <= Math.min(w.H - 1, ty1); y++) { const list = rows.get(y) || []; for (let X = tx0; X <= tx1; X++) if (w.inb(X, y)) this.treeAt(X, y, sea, list, img, sh, X); list.sort((a, c) => a.y - c.y); for (const o of list) o.f(); }
+      this.b = b0; this.ox = ox0; this.oy = oy0; this.still = false;
+    }
+    // Árvore ou recurso de um tile, na lista de desenho da linha (X = coluna de desenho, que pode passar da emenda)
+    treeAt(x0, y, sea, list, img, shadow, X) {
+      const w = this.w, i = w.i(x0, y), x = i % w.W, tr = w.tree[i], rs = w.res[i]; if ((!tr && !rs) || w.bld[i]) return; const h = hash2(x, y, 5), se = this.season(i, sea), jx = (h * 7 | 0) - 3, jy = (hash2(x, y, 6) * 6 | 0) - 3;
+      if (tr) { const tp = w.temp[i], k = w.terr[i] === T.SWAMP ? 'swamp' : w.terr[i] === T.SAND ? (h < .5 && tp > 150 ? 'cactus' : 'palm') : tp < 92 + h * 34 ? 'pine' : 'oak'; list.push({ y: y * TS + 14 + jy, f: () => { if (tr > 1) img(shadow, X * TS - 2 + jx, y * TS + 10 + jy); img(Sprites.tree(k, tr, se, h > .5 ? 1 : 0), X * TS - 4 + jx, y * TS - 18 + jy); } }); } else list.push({ y: y * TS + 12, f: () => img(Sprites.res(rs, h > .5 ? 1 : 0, se), X * TS - 2, y * TS - 3) });
+    }
+    shadow() { return Sprites.shadow ||= (() => { const c = document.createElement('canvas'); c.width = 20; c.height = 8; const x = c.getContext('2d'); x.fillStyle = 'rgba(40,24,56,.25)'; x.fillRect(4, 1, 12, 6); x.fillRect(2, 2, 16, 4); return c; })(); }
     ccx(cx) { const n = this.w.W / CT; return this.w.wrap ? ((cx % n) + n) % n : cx; }
     chunk(cx, cy, s) {
       cx = this.ccx(cx);
       const k = cx + 8 + (cy + 8) * 64 + s * 4096; let c = this.chunks.get(k);
-      if (c && !c.stale) return c.c;
+      if (c) c.used = this.t; if (c && !c.stale) return c.c; if (c && (this.t - (c.t || 0) < .9 || performance.now() - this.t0 > 5)) return c.c;
       if (this.budget <= 0) { if (c) return c.c; for (let q = 0; q < 5; q++) { const o = this.chunks.get(cx + 8 + (cy + 8) * 64 + q * 4096); if (o) return o.c; } if (this.budget < -6) return null; }
-      this.budget--; if (!c) { c = { c: document.createElement('canvas') }; c.c.width = c.c.height = CP; this.chunks.set(k, c); }
-      c.stale = false; this.paintChunk(c.c, cx, cy, s); return c.c;
+      this.budget--; if (this.chunks.size > 460) { let a = null; for (const [q, v] of this.chunks) if (!a || (v.used || 0) < (a[1].used || 0)) a = [q, v]; this.chunks.delete(a[0]); } if (!c) { c = { c: document.createElement('canvas') }; c.c.width = c.c.height = CP; this.chunks.set(k, c); }
+      c.stale = false; c.t = c.used = this.t; this.paintChunk(c.c, cx, cy, s); return c.c;
     }
     paintChunk(cv, cx, cy, season) {
       const { w } = this, W = w.W, H = w.H, N = CP + PADC * 2, cls = (this.cls ||= new Uint8Array(N * N)), x0 = cx * CP, y0 = cy * CP, terr = w.terr, ctx = cv.getContext('2d'), im = ctx.createImageData(CP, CP), d = im.data;
@@ -161,7 +183,10 @@ var SS = globalThis.SS || (globalThis.SS = {});
     }
     updateActors(dt, speed, seen) {
       const { sim, w } = this, S = sim.S, LX = w.W * TS, v = 24 * Math.min(2.4, Math.max(1, Math.sqrt(speed || 1))) * dt; let plans = 10;
+      // Só uma amostra anda na tela. Cada boneco representa muita gente, e ninguém precisa ver todos.
+      const step = Math.max(1, Math.ceil(S.people.length / this.crowd)), sel = this.sel?.type === 'p' ? this.sel.id : 0;
       for (const p of S.people) {
+        if (p.id % step && p.id !== sel && !(S.figures.length && S.figures.some(f => f.pid === p.id))) continue;
         seen.add(p.id); let a = this.actors.get(p.id);
         if (!a) { const h = sim.byId.get(p.h), b = h || sim.byId.get(S.center); a = { x: (b.x + .5) * TS + 8, y: (b.y + 2) * TS + 6, path: null, wait: Math.random() * 4, inside: h ? h.id : 0, dir: 0, ox: (p.id * 7 % 13) - 6, oy: (p.id * 5 % 11) - 4 }; this.actors.set(p.id, a); }
         a.p = p; a.sm = sim; if (!speed) continue; if (w.wrap && !a.path && (a.x < 0 || a.x >= LX)) a.x = ((a.x % LX) + LX) % LX;
@@ -212,45 +237,46 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
     /* ---------- quadro ---------- */
     frame(dt, speed, ui) {
+      this.t0 = performance.now();
       const { w, cam, sim } = this; if (!w) return; dt = Math.min(.1, dt); this.t += dt; const S = sim?.S, t = this.t;
       if (this.goto) { const k = 1 - Math.pow(.003, dt), gx = this.near(this.goto.x); cam.x += (gx - cam.x) * k; cam.y += (this.goto.y - cam.y) * k; if (Math.hypot(gx - cam.x, this.goto.y - cam.y) < 1.5) this.goto = null; this.clampCam(); }
       if (speed) this.hour = (this.hour + dt * .16) % 24; if (w.allDirty || w.dirty.size) this.farStale = true; this.flushDirty(); this.budget = 3;
-      let views = []; if (sim) { const seen = new Set(), rx = this.cv.width / cam.z / 2 + 52 * TS, ry = this.cv.height / cam.z / 2 + 52 * TS, far = this.orbit || cam.z < .5; views = far ? [] : this.sims.filter(s => Math.abs(this.near(s.S.cx * TS) - cam.x) < rx && Math.abs(s.S.cy * TS - cam.y) < ry); for (const s of views) this.as(s, () => { this.boats = s.vb ||= []; this.updateActors(dt, speed, seen); if (speed) this.updateBoats(dt); }); if (!far) this.cleanActors(seen, views); } if (speed || !sim) this.updateAnimals(dt);
+      let views = []; if (sim) { const seen = new Set(), rx = this.cv.width / cam.z / 2 + 52 * TS, ry = this.cv.height / cam.z / 2 + 52 * TS, far = this.orbit || cam.z < 1; views = far ? [] : this.sims.filter(s => Math.abs(this.near(s.S.cx * TS) - cam.x) < rx && Math.abs(s.S.cy * TS - cam.y) < ry); this.crowd = Math.max(26, Math.round((cam.z >= 3 ? 110 : cam.z >= 2 ? 150 : 170) / Math.max(1, views.length))); for (const s of views) this.as(s, () => { this.boats = s.vb ||= []; this.updateActors(dt, speed, seen); if (speed) this.updateBoats(dt); }); if (!far) this.cleanActors(seen, views); } if (speed || !sim) this.updateAnimals(dt);
       if (this.orbit) { for (const f of this.fx) f.t += dt; this.fx = this.fx.filter(f => f.t < f.l); this.parts = []; return this.frameOrbit(dt, speed || !sim); }
       this.localHour(); if (cam.z < .5) return this.frameFar(ui);
-      const z = cam.z, vw = Math.ceil(this.cv.width / z) + 2, vh = Math.ceil(this.cv.height / z) + 2, b = this.b; if (this.buf.width !== vw || this.buf.height !== vh) { this.buf.width = this.nc.width = vw; this.buf.height = this.nc.height = vh; }
+      const z = cam.z, pre = z <= 1, mini = z < 1, vw = Math.ceil(this.cv.width / z) + 2, vh = Math.ceil(this.cv.height / z) + 2, b = this.b; if (this.buf.width !== vw || this.buf.height !== vh) { this.buf.width = this.nc.width = vw; this.buf.height = this.nc.height = vh; }
       let cxp = cam.x - (this.cv.width / 2 + this.shiftX) / z, cyp = cam.y - (this.cv.height / 2 + this.shiftY) / z; if (this.shake > 0) { this.shake -= dt; cxp += (Math.random() - .5) * 5 * Math.min(1, this.shake); cyp += (Math.random() - .5) * 5 * Math.min(1, this.shake); }
       const ox = Math.floor(cxp), oy = Math.floor(cyp); this.ox = ox; this.oy = oy; b.fillStyle = w.form === 'regional' ? '#24508c' : '#0e0a26'; b.fillRect(0, 0, vw, vh);
       // Em velocidades altas as estações piscariam, então o cenário fica no verão.
       const sea = !sim || speed > 6 ? SUMMER : S.eff.winter ? 3 : sim.season, gov = S ? S.gov : 'bando', img = (c, x, y) => b.drawImage(c, Math.round(this.near(x)) - ox, Math.round(y) - oy);
       // Planeta esférico: mostra uma volta inteira, centrada na câmera
       const L = w.W * TS, wl = w.wrap ? Math.round(cam.x - L / 2) : -1e9, wr = w.wrap ? wl + L : 1e9; if (w.wrap) { b.save(); b.beginPath(); b.rect(wl - ox, 0, L, vh); b.clip(); }
-      for (let cy = Math.max(-8, Math.floor(oy / CP)); cy <= Math.min(20, (oy + vh) / CP | 0); cy++) for (let cx = Math.max(-8, Math.floor(Math.max(ox, wl) / CP)); cx <= Math.min(40, Math.floor(Math.min(ox + vw, wr) / CP)); cx++) { const c = this.chunk(cx, cy, sea); if (c) b.drawImage(c, cx * CP - ox, cy * CP - oy); }
+      for (let cy = Math.max(-8, Math.floor(oy / CP)); cy <= Math.min(20, (oy + vh) / CP | 0); cy++) for (let cx = Math.max(-8, Math.floor(Math.max(ox, wl) / CP)); cx <= Math.min(40, Math.floor(Math.min(ox + vw, wr) / CP)); cx++) { const map = cy >= 0 && cy * CT < w.H && (w.wrap || (cx >= 0 && cx * CT < w.W)), c = (pre && map && this.scene(cx, cy, sea)) || (pre && map && performance.now() - this.t0 > 11 ? null : this.chunk(cx, cy, sea)); if (c) b.drawImage(c, cx * CP - ox, cy * CP - oy); else if (map) { this.farTexture(); b.drawImage(this.farCv, this.ccx(cx) * CT * 4, cy * CT * 4, CT * 4, CT * 4, cx * CP - ox, cy * CP - oy, CP, CP); } }
       // Além da borda: o mundo continua na penumbra
       if (w.wrap) b.restore();
       if (w.form !== 'plana') { const X0 = w.wrap ? wl - ox : -ox, Y0 = -oy, X1 = w.wrap ? wr - ox : w.W * TS - ox, Y1 = w.H * TS - oy; b.fillStyle = 'rgba(30,24,70,.5)'; if (Y0 > 0) b.fillRect(0, 0, vw, Y0); if (Y1 < vh) b.fillRect(0, Y1, vw, vh - Y1); const a = Math.max(0, Y0), h = Math.min(vh, Y1) - a; if (X0 > 0) b.fillRect(0, a, X0, h); if (X1 < vw) b.fillRect(X1, a, vw - X1, h); }
       const tx0 = Math.max(w.wrap ? Math.ceil(wl / TS) : 0, (ox >> 4) - 1), tx1 = Math.min(w.wrap ? Math.ceil(wl / TS) + w.W - 1 : w.W - 1, (ox + vw >> 4) + 1), wx = x => w.wrap ? ((x % w.W) + w.W) % w.W : x, ty0 = Math.max(0, (oy >> 4) - 1), ty1 = Math.min(w.H - 1, (oy + vh >> 4) + 5);
       // Brilhos na água
-      b.fillStyle = 'rgba(220,246,255,.75)'; for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) { const i = y * w.W + wx(x); if (w.terr[i] > T.SHALLOW) continue; const h = hash2(x, y, 9), ph = (t * .35 + h * 7) % 3; if (h < .34 && ph < 1) { const l = ph < .5 ? ph * 10 : (1 - ph) * 10; b.fillRect(x * TS + (h * 40 | 0) - l / 2 - ox | 0, y * TS + 5 + (h * 20 | 0) - oy, l | 0, 1); } }
-      this.drawBorders(b, ox, oy, tx0, tx1, ty0, ty1, wx);
+      b.fillStyle = 'rgba(220,246,255,.75)'; if (!mini) for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) { const i = y * w.W + wx(x); if (w.terr[i] > T.SHALLOW) continue; const h = hash2(x, y, 9), ph = (t * .35 + h * 7) % 3; if (h < .34 && ph < 1) { const l = ph < .5 ? ph * 10 : (1 - ph) * 10; b.fillRect(x * TS + (h * 40 | 0) - l / 2 - ox | 0, y * TS + 5 + (h * 20 | 0) - oy, l | 0, 1); } }
+      if (!mini) this.drawBorders(b, ox, oy, tx0, tx1, ty0, ty1, wx);
       for (const sm of views) for (const bt of sm.vb || []) img(this.flipIf(Sprites.boat([0, 3, 3, 6][bt.k || 0], GOVS[sm.S.gov].color), Math.cos(bt.a) < 0), bt.x - 14, bt.y - 24 + Math.sin(t * 2 + bt.hx) * 1);
       // Camada do chão: plantações e jardins
       const rows = new Map(), put = (y, f) => { let a = rows.get(y); if (!a) rows.set(y, a = []); a.push(f); };
-      for (const sm of views) for (const bd of sm.S.blds) {
+      if (!pre) for (const sm of views) for (const bd of sm.S.blds) {
         const gov = sm.S.gov, s = BLD[bd.t].size, BX = this.near(bd.x * TS), bx = BX / TS; if (bx + s < tx0 || bx > tx1 || bd.y + s < ty0 || bd.y > ty1 + 4) continue;
         if (w.soft[w.i(bd.x, bd.y)] && bd.p >= 1) { img(Sprites.ground(bd.t, bd.lv, this.season(w.i(bd.x, bd.y), sea), gov), bd.x * TS, bd.y * TS); continue; }
         b.fillStyle = 'rgba(40,24,56,.22)'; if (bd.p >= 1) b.fillRect(BX + 3 - ox, (bd.y + s) * TS - 5 - oy, s * TS + 2, 5);
         put(bd.y + s - 1, { y: (bd.y + s) * TS - 1, f: () => this.as(sm, () => this.drawBld(bd, gov, speed)) });
       }
-      const shadow = Sprites.shadow ||= (() => { const c = document.createElement('canvas'); c.width = 20; c.height = 8; const x = c.getContext('2d'); x.fillStyle = 'rgba(40,24,56,.25)'; x.fillRect(4, 1, 12, 6); x.fillRect(2, 2, 16, 4); return c; })();
+      const shadow = this.shadow();
       const addActor = (x, y, f) => { const ty = clamp(y >> 4, 0, w.H - 1); x = this.near(x); if (x > ox - 40 && x < ox + vw + 40 && ty >= ty0 && ty <= ty1) put(ty, { y, f }); };
-      for (const a of this.animals) addActor(a.x, a.y, () => { img(shadow, a.x - 9, a.y - 5); img(this.flipIf(Sprites.animal(a.kind, a.wait > 0 ? 0 : (t * 6 | 0) % 2), a.dir < 0), a.x - 9, a.y - 14); });
+      if (!mini) for (const a of this.animals) addActor(a.x, a.y, () => { img(shadow, a.x - 9, a.y - 5); img(this.flipIf(Sprites.animal(a.kind, a.wait > 0 ? 0 : (t * 6 | 0) % 2), a.dir < 0), a.x - 9, a.y - 14); });
       for (const a of this.actors.values()) if (!a.inside && views.includes(a.sm)) addActor(a.x, a.y, () => this.as(a.sm, () => this.drawActor(a, img, shadow, a.sm.S, a.sm.S.gov)));
-      for (const i of w.volc) { if (w.terr[i] !== T.PEAK) continue; const vx = i % w.W * TS + 8, vy = (i / w.W | 0) * TS + 16, hot = this.fx.some(f => f.type === 'volcano' && Math.abs(f.x - vx) < 20); addActor(vx, vy, () => img(Sprites.volcano(hot ? 1 : 0), vx - 30, vy - 44)); if (Math.random() < .035) this.part(vx, vy - 38, { vy: -9, vx: 5, l: 4, c: '#8c8490', s: 4, type: 'smoke' }); }
+      for (const i of w.volc) { if (w.terr[i] !== T.PEAK) continue; const vx = i % w.W * TS + 8, vy = (i / w.W | 0) * TS + 16, hot = this.fx.some(f => f.type === 'volcano' && Math.abs(f.x - vx) < 20); if (!pre || hot) addActor(vx, vy, () => img(Sprites.volcano(hot ? 1 : 0), vx - 30, vy - 44)); if (Math.random() < .035) this.part(vx, vy - 38, { vy: -9, vx: 5, l: 4, c: '#8c8490', s: 4, type: 'smoke' }); }
       // Árvores, recursos, prédios e gente, linha por linha, de trás para a frente
       for (let y = ty0; y <= ty1; y++) {
         const list = rows.get(y) || [];
-        for (let x0 = tx0; x0 <= tx1; x0++) { const x = wx(x0), i = y * w.W + x, tr = w.tree[i], rs = w.res[i]; if (!tr && !rs) continue; if (w.bld[i]) continue; const h = hash2(x, y, 5), se = this.season(i, sea), jx = (h * 7 | 0) - 3, jy = (hash2(x, y, 6) * 6 | 0) - 3; if (tr) { const tp = w.temp[i], k = w.terr[i] === T.SWAMP ? 'swamp' : w.terr[i] === T.SAND ? (h < .5 && tp > 150 ? 'cactus' : 'palm') : tp < 92 + h * 34 ? 'pine' : 'oak'; list.push({ y: y * TS + 14 + jy, f: () => { if (tr > 1) img(shadow, x * TS - 2 + jx, y * TS + 10 + jy); img(Sprites.tree(k, tr, se, h > .5 ? 1 : 0), x * TS - 4 + jx, y * TS - 18 + jy); } }); } else list.push({ y: y * TS + 12, f: () => img(Sprites.res(rs, h > .5 ? 1 : 0, se), x * TS - 2, y * TS - 3) }); }
+        if (!pre) for (let x0 = tx0; x0 <= tx1; x0++) this.treeAt(x0, y, sea, list, img, shadow, x0);
         if (list.length) { list.sort((a, c) => a.y - c.y); for (const o of list) o.f(); }
       }
       if (sim) for (const i of sim.fire.keys()) { const x = this.near(i % w.W * TS) / TS, y = i / w.W | 0; if (x < tx0 || x > tx1 || y < ty0 || y > ty1) continue; img(Sprites.flame((t * 9 + x + y | 0) % 4), x * TS, y * TS - 6); if (speed && Math.random() < dt * 3) this.part(x * TS + 8, y * TS, { vy: -18, vx: 6, l: 1.8, c: '#5c5464', s: 3, type: 'smoke' }); }
@@ -259,14 +285,18 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const c = this.cx; c.imageSmoothingEnabled = z < 1; c.drawImage(this.buf, 0, 0, vw, vh, -Math.round((cxp - ox) * z), -Math.round((cyp - oy) * z), vw * z, vh * z);
     }
     // Visão distante, para mapas gigantes: 4 pixels por tile, refeita só quando o mundo muda
-    frameFar(ui) {
-      const { w, cam } = this, W = w.W, H = w.H, z = cam.z, c = this.cx, L = W * TS, cv = this.farCv ||= document.createElement('canvas');
-      if (this.farW !== w || (this.farStale && this.t - this.farT > .7)) {
+    farTexture() {
+      const { w } = this, W = w.W, H = w.H, cv = this.farCv ||= document.createElement('canvas');
+      if (this.farW !== w || (this.farStale && this.t - this.farT > (this.sims.length > 4 ? 2.5 : 1))) {
         this.farW = w; this.farT = this.t; this.farStale = false; if (cv.width !== W * 4) { cv.width = W * 4; cv.height = H * 4; } const x = cv.getContext('2d'), im = x.createImageData(W * 4, H * 4), d = im.data;
         for (let i = 0; i < w.n; i++) { const X = i % W, Y = i / W | 0, t = w.terr[i], a = this.tileRGB(i), tree = w.tree[i] && !w.bld[i] && !w.road[i], h = hash2(X, Y, 3), up = Y ? w.terr[i - W] : t, dn = Y < H - 1 ? w.terr[i + W] : t, cold = w.temp[i] < 92;
           for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) { let s = (h - .5) * 9, r = a[0], g = a[1], b = a[2]; if (tree) { const l = p > 0 && q < 3 ? (p + q < 3 ? 26 : 0) : -22; r = (cold ? 44 : 60) + l; g = (cold ? 112 : 136) + l; b = (cold ? 88 : 66) + l; } else if (t === T.MOUNTAIN) s = p + q < 3 ? 26 : p > 1 && q > 1 ? -26 : 0; else if (t <= T.SHALLOW && up > T.SHALLOW && q === 0) s = -34; else if (t > T.SHALLOW && t < T.VOID && dn <= T.SHALLOW && q === 3) s = -46; else if (t >= T.HILL && t < T.VOID && dn < T.HILL && q === 3) s = -40; const o = ((Y * 4 + q) * W * 4 + X * 4 + p) * 4; d[o] = r + s; d[o + 1] = g + s; d[o + 2] = b + s; d[o + 3] = 255; } }
         x.putImageData(im, 0, 0);
       }
+    }
+    frameFar(ui) {
+      const { w, cam } = this, W = w.W, H = w.H, z = cam.z, c = this.cx, L = W * TS, cv = this.farCv ||= document.createElement('canvas');
+      this.farTexture();
       const ox = this.cv.width / 2 + this.shiftX - cam.x * z, oy = this.cv.height / 2 + this.shiftY - cam.y * z; c.fillStyle = w.form === 'regional' ? '#1c3c70' : '#0e0a26'; c.fillRect(0, 0, this.cv.width, this.cv.height); c.imageSmoothingEnabled = false; c.save();
       if (w.wrap) { c.beginPath(); c.rect(Math.round(this.cv.width / 2 + this.shiftX - L * z / 2), 0, L * z, this.cv.height); c.clip(); } for (const k of w.wrap ? [-1, 0, 1] : [0]) c.drawImage(cv, Math.round(ox + k * L * z), Math.round(oy), L * z, H * TS * z); const n = this.darkness() * .34; if (n > .01) { c.fillStyle = `rgba(26,28,84,${n})`; c.fillRect(0, 0, this.cv.width, this.cv.height); } c.restore();
       if (ui) { c.save(); c.translate(ox, oy); c.scale(z, z); this.drawUi(c, 0, 0, ui); c.restore(); }
