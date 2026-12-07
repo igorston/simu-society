@@ -1,0 +1,52 @@
+# Contexto do projeto
+
+O que o Simu Society quer ser, o que já foi decidido e por quê. Para o funcionamento de cada sistema, veja o [README.md](README.md). Para trabalhar no código, veja o [CLAUDE.md](CLAUDE.md).
+
+## A ideia
+
+Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma sociedade vai da primeira fogueira às estrelas. Quem joga cria o mundo, define o caráter do povo e participa das grandes decisões, sem microgerenciar. Cada partida deve ser única e cada mudança deve ter causa.
+
+## Decisões tomadas
+
+**Tempo e história**
+- Começa em 12.000 a.C., e o calendário anda com o progresso. Só escolhas excelentes ou visitantes amistosos aceleram a história.
+- Povos iniciais têm nomes que cabem no fim da Era do Gelo.
+
+**Modos**
+- História: só grandes decisões, com pré-requisitos. Sandbox: poderes e controles livres. Observar: tudo automático, com câmera que segue os acontecimentos.
+
+**Mundo**
+- Mapas seguem regras geográficas por semente: placas, relevo, chuva, rios. Formatos: aberto, esférico e Terra plana.
+- Rio e mar são águas diferentes. Enchente só de água doce; do mar vem tsunami.
+- A pé só se cruza água rasa. A funda pede barcos.
+- Erupções só acontecem em vulcões que existem no mapa. Os distantes mudam a paisagem sem aviso.
+
+**Sociedade**
+- Números do povo mudam com o que ele vive. Todo avanço e toda obra consomem recursos.
+- O povo prefere o recurso farto e próximo que combina com seus traços, sem abandonar os outros.
+- Governo só muda por ideia conhecida, defensor influente, figura, revolta ou reforma. Sociedades laicas resistem a Estados religiosos.
+- Sociedades alternativas têm evolução própria. Quem escolhe uma só recebe proposta de fusão que combine.
+- População em escala estatística, como em jogos de cidade: poucos bonecos representam milhões.
+
+**Desastres e guerra**
+- O estrago segue o material: enchente leva lavoura e barro, poupa pedra.
+- Escassez prolongada leva a negociar, lutar, migrar ou definhar.
+- Guerra tem consequência visível: cerco, mortos, ruínas, refugiados, covas e balanço no fim. Há trégua entre os mesmos povos depois da paz, e ninguém segue atacando um punhado de sobreviventes.
+- Qualquer povo pode fazer as pazes, por mais combativo que seja.
+
+**Caça, exército e economia**
+- Caça sustenta a Pré-história e se esgota, o que empurra o povo para a lavoura.
+- Saberes de caça e guerra vêm da prática e não travam a virada de era.
+- A economia surge aos poucos, uma etapa por vez, e o painel só aparece quando ela passa a existir.
+- Dinheiro é motivo de guerra: dívida, tarifa e embargo, novos mercados, riqueza do vizinho, caravanas saqueadas e calotes. Comércio forte reduz a chance.
+
+## Estado atual
+
+- Todos os sistemas acima estão no jogo, cobertos por 51 testes.
+- O Clã guerreiro é, de propósito, o povo mais difícil e mais lento.
+- Campanhas militares saem sozinhas, conforme a postura escolhida no conselho.
+- Há um único espaço de salvamento automático, além de baixar e abrir mundos em arquivo.
+
+## Ideias ainda não decididas
+
+- Escolher alvo e objetivo de cada campanha: saquear, conquistar ou cercar.

@@ -127,7 +127,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     /* ---------- decisões destes eventos ---------- */
     eventDecision(p) {
       const S = this.S; if (p.type === 'falta') {
-        const R = { food: 'comida', wood: 'madeira', stone: 'pedra', metal: 'metal' }[p.r], nb = this.richNeighbor(p.r), pl = this.planet, rel = nb && pl.get(this, nb), home = this.home = this.newHome(p.r), N = nb?.S.name;
+        const R = { food: 'comida', wood: 'madeira', stone: 'pedra', metal: 'metal' }[p.r], nb = this.richNeighbor(p.r), pl = this.planet, rel = nb && pl.get(this, nb), home = this.home = (p.home ??= this.newHome(p.r) || 0) || null, /* sorteado uma vez só: o que se vê é o que se escolhe */ N = nb?.S.name;
         return { kind: 'Escassez', title: `Não há mais ${R}`, text: `Faz tempo que falta ${R}, e não há de onde tirar por perto. ${nb ? `${N} tem de sobra, e todos sabem disso.` : 'Não conhecemos ninguém que tenha.'}`, opts: [
           { falta: 'trocar', t: nb ? `Negociar com ${N}` : 'Negociar com um vizinho', d: 'Vai custar caro, mas ninguém morre.', mods: {}, l: { coop: .6, milit: -.4 }, lock: !nb ? 'um povo conhecido que tenha o recurso' : rel.v < -15 ? `relação de −15 (hoje ${Math.round(rel.v)})` : null }, { falta: 'lutar', t: nb ? `Tomar de ${N}` : 'Tomar à força', d: 'A fome não pede licença.', mods: {}, l: { milit: 1, coop: -.5 }, lock: !nb ? 'um povo conhecido que tenha o recurso' : null },
           { falta: 'partir', t: 'Partir para outra terra', d: 'Deixar as casas, levar o fogo.', mods: {}, l: { liberty: .4, curio: .5, work: -.2 }, lock: home ? null : 'um lugar livre e ao alcance' }, { falta: 'ficar', t: 'Apertar os cintos e ficar', d: 'Aqui estão os nossos mortos.', eff: { stab: 4, happy: -6 }, l: { faith: .5, curio: -.3 } }] };

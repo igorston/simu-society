@@ -161,6 +161,12 @@ var SS = globalThis.SS || (globalThis.SS = {});
       else if (lv < 9) { const c = '#98988c'; p.ell(16, -4, 16, 14, (u, v) => v > 0 ? null : v < -.6 ? lt(c, .3) : u > .4 ? dk(c, .2) : c); p.r(0, -5, 32, 3, dk(c, .25)).r(5, -10, 22, 2, '#24202c'); p.line(17, -17, 27, -31, '#4c5060', 3).line(12, -17, 20, -31, '#5c6070', 2); p.r(10, -20, 10, 5, '#6c7080'); p.r(2, -8, 2, 4, g).r(28, -8, 2, 4, g); if (lv === 8) p.lights.push([6, -10, 20, 1]); }
       else { p.r(5, -6, 22, 4, '#c8ccdc').r(12, -26, 8, 21, '#dce0f0').r(18, -26, 2, 21, '#a0a4c0'); p.ell(16, -32, 9, 9, (u, v) => u * u + v * v > .62 ? lt(g, .4) : u + v < -.5 ? '#f0ffff' : '#90e0f4'); p.lights.push([8, -40, 16, 16], [13, -20, 6, 2]); }
     },
+    bank(p, lv, g) {
+      const coin = (x, y, r = 4) => p.ell(x, y, r, r, (u, v) => u + v < -.5 ? '#fff0a0' : u + v > .6 ? '#b88020' : '#f0c03c').r(x - .5, y - r / 2, 1, r, '#a06c18');
+      if (lv < 6) { const c = lv < 4 ? '#e8d4a8' : '#d8ccc0'; p.wall(2, -22, 28, 20, c, 'stone'); p.columns(4, -20, 24, 16, 4); p.r(0, -25, 32, 4, lt(c, .3)).tri(16, -35, 15, 10, lt(c, .15)); coin(16, -29); p.door(13, -13, 6, 11, '#5c3c2c'); p.r(1, -4, 30, 2, dk(c, .12)); p.flag(16, -47, g, 12); p.lights.push([7, -14, 3, 5], [22, -14, 3, 5]); }
+      else if (lv < 8) { const c = '#c8c0b8'; p.wall(1, -38, 30, 36, c, 'stone'); for (let y = -34; y < -14; y += 8) for (const x of [4, 11, 18, 25]) p.win(x, y, 3, 5, '#8c8488'); p.r(0, -41, 32, 4, lt(c, .4)); p.columns(6, -14, 20, 12, 4); coin(16, -46, 5); p.r(0, -15, 32, 2, g); }
+      else { p.wall(8, -62, 16, 60, '#5cb0c0'); for (let y = -59; y < -8; y += 5) { p.r(8, y, 16, 2, y % 2 ? '#3c7c9c' : '#f0c850'); p.lights.push([10, y, 4, 2], [18, y, 3, 2]); } p.wall(1, -16, 30, 14, '#dce4ec'); p.r(1, -12, 30, 3, '#1c2444').r(3, -11, 5, 1, '#78f090').r(10, -11, 7, 1, '#f07878').r(20, -11, 8, 1, '#78f090'); coin(16, -67, 5); p.lights.push([3, -11, 26, 1]); }
+    },
     market(p, lv, g) {
       const aw = (x, y, w, c) => { for (let i = 0; i < w; i += 4) p.r(x + i, y, Math.min(4, w - i), 6, i / 4 % 2 ? '#fff4dc' : c).r(x + i, y + 5, Math.min(4, w - i), 2, i / 4 % 2 ? '#d8c8ac' : dk(c, .25)); p.r(x, y, w, 1, lt(c, .4)); };
       if (lv < 6) { for (const [x, y, c] of [[0, -32, g], [15, -26, '#e0a03c'], [2, -14, '#5c9c5c']]) { p.r(x + 1, y + 6, 1, 10, '#6b4430').r(x + 14, y + 6, 1, 10, '#6b4430').r(x + 2, y + 10, 12, 5, '#a87448').r(x + 2, y + 10, 12, 1, '#d4a470'); for (let k = 0; k < 4; k++) p.r(x + 3 + k * 3, y + 8, 2, 2, ['#e8503c', '#f0c040', '#78b848', '#c070c0'][k]); aw(x, y, 16, c); } p.r(22, -7, 6, 5, '#a87448').r(22, -7, 6, 1, '#e8503c'); p.lights.push([4, -24, 8, 2], [19, -18, 8, 2]); }
@@ -360,6 +366,9 @@ var SS = globalThis.SS || (globalThis.SS = {});
   function icon(name) { return memo('ic' + name, () => { const g = IC[name] || IC.circle, p = new P(12, 12); g.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== '.') p.d(x + 1, y + 1, IP[row[x]]); }); return p.outline().c; }); }
   const iconURL = name => memo('iu' + name, () => icon(name).toDataURL());
 
+  // Caravanas de comércio e covas de guerra
+  function cart(era, c) { return memo(`ct${era > 6 ? 2 : era > 2 ? 1 : 0}${c}`, () => { const p = new P(28, 20); if (era > 6) p.r(2, 7, 16, 9, c).r(2, 7, 16, 1, lt(c, .4)).r(19, 9, 7, 7, '#e8ecf0').r(22, 10, 3, 3, '#7cc4e0').ell(7, 16, 2.5, 2.5, INK).ell(21, 16, 2.5, 2.5, INK); else { const h = '#a8845c', ox = era > 2 ? 15 : 8; p.r(ox + 2, 13, 1, 4, dk(h, .3)).r(ox + 8, 13, 1, 4, dk(h, .3)).r(ox, 9, 10, 4, h).r(ox, 9, 10, 1, lt(h, .3)).r(ox + 9, 6, 3, 4, h).r(ox + 10, 4, 1, 2, dk(h, .2)).d(ox + 11, 7, INK); if (era > 2) p.r(1, 6, 12, 6, '#f0e4c8').r(1, 6, 12, 1, '#fff').r(0, 12, 14, 2, '#8a5c38').ell(4, 15, 3, 3, '#7c5434').ell(4, 15, 1, 1, '#d8b080').r(1, 10, 12, 1, c); else p.r(ox + 1, 5, 4, 5, c).r(ox + 5, 6, 3, 4, '#d8a860'); } return p.outline().c; }); }
+  function graves(era, big) { return memo(`gv${era > 5}${big}`, () => { const p = new P(34, 24); for (let i = 0; i < 4 + big * 3; i++) { const x = 3 + (i * 11) % 27, y = 6 + (i * 7) % 13; p.ell(x + 2, y + 4, 3.5, 1.5, '#7c5c40'); if (era > 5) p.r(x + 1, y - 3, 1, 7, '#f4f0e8').r(x - 1, y - 1, 5, 1, '#f4f0e8'); else if (i % 3) p.r(x + 1, y - 4, 1, 8, '#b8bccc').r(x, y - 1, 3, 1, '#8a5c38').d(x + 1, y - 5, '#8a5c38'); else p.ell(x + 1.5, y + 1, 2.5, 3, '#a8a0ac'); } return p.outline().c; }); }
   // Veículos de campanha: o que anda à frente da coluna
   function engine(cls, era, c) { return memo(`en${cls}${era}${c}`, () => { const p = new P(28, 20);
     if (cls === 'sie' && era < 5) { p.ell(7, 16, 3, 3, '#7c5434').ell(20, 16, 3, 3, '#7c5434').r(4, 12, 19, 2, '#a87848').line(9, 12, 14, 4, '#8a5c38', 2).line(8, 3, 20, 9, '#a87848', 2).r(6, 2, 4, 3, '#8c8898'); }
@@ -370,7 +379,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
   const Sprites = {
     tree: (k, s, se, v) => memo(`t${k}${s}${se}${v}`, () => drawTree(k, s, se, v)), res: (t, v, se) => memo(`r${t}${v}${se}`, () => drawRes(t, v, se)),
-    building, staged, ground: (t, lv, se, gov) => memo(`g${t}${lv >= 8}${se}${gov}`, () => groundBld(t, lv, se, GOVS[gov].color)), person, animal, engine, car, boat, flyer, ufo, volcano, rocket, flame, icon, iconURL, PAD, HMAX,
+    building, staged, ground: (t, lv, se, gov) => memo(`g${t}${lv >= 8}${se}${gov}`, () => groundBld(t, lv, se, GOVS[gov].color)), person, animal, engine, cart, graves, car, boat, flyer, ufo, volcano, rocket, flame, icon, iconURL, PAD, HMAX,
   };
   Object.assign(SS, { Sprites, mixHex: mix, dk, lt, rgb });
 })();

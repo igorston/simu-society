@@ -23,6 +23,8 @@ O jogo salva sozinho no navegador a cada cinco ciclos de estações. No menu dá
 - **História**: você cria o mundo e o povo e participa das grandes decisões. Cada caminho tem pré-requisitos, os números do povo mudam com o que ele vive e nenhuma partida se repete, nem com a mesma semente.
 - **Sandbox**: pintar o mapa, usar poderes e desastres, mexer nos números e impor qualquer caminho.
 
+- **Observar**: você cria o mundo e assiste. Todos os povos decidem sozinhos. Dá para acompanhar qualquer um deles ou ligar "Seguir", e a câmera vai aonde a história acontece. O mundo continua mesmo se um povo sumir.
+
 ## Como funciona
 
 - **Mundo**: cada semente gera um mundo único, sempre pelas mesmas regras geográficas. Placas tectônicas erguem cordilheiras e vulcões onde colidem; ventos levam chuva do mar e deixam desertos atrás das montanhas; rios descem até o mar e se juntam; metal aparece nas cordilheiras e carvão nas bacias antigas. Há mapa aberto, planeta esférico e Terra plana, de Pequeno a Gigante, com um ou vários continentes.
@@ -30,6 +32,9 @@ O jogo salva sozinho no navegador a cada cinco ciclos de estações. No menu dá
 - **Trabalho**: o povo pende para o recurso farto e próximo que combina com seus traços, sem abandonar os outros. Buscar longe rende menos.
 - **Caça**: manadas de oito espécies vivem no mapa, migram com as estações, fogem das cidades e são as mesmas para todos os povos. Na Pré-história, a caça sustenta a aldeia; caçar demais esvazia a mata e empurra o povo para a lavoura. O povo pode impor limites ou tornar os bichos sagrados. Espécies podem sumir do mundo.
 - **Forças armadas**: o conselho de guerra decide a postura, de nenhum exército ao povo em armas. Tropas tiram braços do trabalho, comem mais e precisam de armas, que gastam material. São vinte tipos, de guerreiros de clava a plataformas orbitais, com vantagens entre infantaria, cavalaria, atiradores e cerco. Em guerra, as campanhas marcham pelo mapa, lutam e voltam. Muralhas ajudam quem defende, e quem parece forte é menos atacado.
+- **Consequências da guerra**: o cerco dura meses à vista de todos. Morrem soldados e civis, bairros e lavouras queimam, estradas se rompem, refugiados atravessam fronteiras e covas ficam no mapa. A terra arrasada pesa por anos, e a paz traz o balanço de mortos e ruínas. Um povo desesperado com arsenal atômico pode usá-lo, e ser respondido.
+- **Economia**: nasce por etapas, de dádiva e escambo a moeda, bancos, bolsa, economia digital e abundância. Cada uma pede descobertas e construções. Há preços, tesouro, impostos, inflação, crises que contagiam vizinhos e seis rumos possíveis. O comércio move mercadorias de verdade, em caravanas e navios visíveis.
+- **Guerra por dinheiro**: dívidas, tarifas e embargos, novos mercados, riqueza do vizinho, caravanas saqueadas e calotes são motivos de guerra. Comércio forte segura a mão.
 - **Saberes de prática**: caça e guerra evoluem com quem caça e treina, fora das escolas, e não travam a virada de era.
 - **Custos**: descobertas, viradas de era, prédios, estradas, pontes, barcos e consertos gastam material.
 - **Números do povo**: oito valores e seis mazelas mudam com escolhas, acontecimentos e modo de vida. O painel mostra os motivos.
@@ -63,6 +68,8 @@ JavaScript puro, sem dependências nem build. Arte e música são geradas por c�
 | `js/faith.js` | Religião: deuses, devoção, Estado laico e fé entre os povos |
 | `js/hunt.js` | Manadas do mundo, caçadas e saberes de prática |
 | `js/army.js` | Tropas, armas, conselho de guerra, batalhas e campanhas |
+| `js/economy.js` | Etapas da economia, tesouro, crises, comércio, dívidas e guerras por interesse |
+| `js/watch.js` | Modo Observar |
 | `js/sprites.js` | Pixel art procedural |
 | `js/render.js` | Desenho do mapa, pessoas, clima e efeitos |
 | `js/orbit.js` | Vista do espaço: globo e disco |

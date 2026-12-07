@@ -9,11 +9,11 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
   class Planet {
     constructor(host, data) {
-      this.host = host; this.w = host.w; this.sims = [host]; this.rel = data?.rel || {}; this.gone = data?.gone || []; this.camps = data?.camps || []; host.planet = this; host.S.tag ??= 1; host.S.color ??= COLORS[0]; host.S.dip ||= []; this.rng = new Rng(data?.rng ?? SS.hashStr(host.S.name + host.S.cx) ^ host.rng.s);
+      this.host = host; this.w = host.w; this.sims = [host]; this.rel = data?.rel || {}; this.gone = data?.gone || []; this.camps = data?.camps || []; this.graves = data?.graves || []; host.planet = this; host.S.tag ??= 1; host.S.color ??= COLORS[0]; host.S.dip ||= []; this.rng = new Rng(data?.rng ?? SS.hashStr(host.S.name + host.S.cx) ^ host.rng.s);
       for (const S of data?.others || []) this.join(new Sim(this.w, { load: S, guest: true })); this.territory();
     }
     // O que acontece com os outros aparece no mapa, mas não vira aviso
-    join(g) { g.on((t, d) => { if (t === 'fx' && !d.good) this.host.emit('quiet', d); else if (t === 'era' && this.known(this.host, g)) this.host.log('info', `${g.S.name} entra na ${g.eraName()}.`, g.S.cx, g.S.cy); else if (t === 'launch' && this.known(this.host, g)) this.news('era', `${g.S.name} parte para as estrelas.`, g, null, true); }); g.planet = this; g.fire = this.host.fire; g.S.auto = true; g.S.free = false; this.sims.push(g); }
+    join(g) { g.S.watch = this.host.S.watch; g.on((t, d) => { if (g === this.host) return; if (t === 'fx' && !d.good) this.host.emit('quiet', { ...d, src: g.S.tag }); else if (t === 'era' && this.sees(g)) this.host.log('info', `${g.S.name} entra na ${g.eraName()}.`, g.S.cx, g.S.cy, 1); else if (t === 'launch' && this.sees(g)) this.news('era', `${g.S.name} parte para as estrelas.`, g, null, true); }); g.planet = this; g.fire = this.host.fire; g.S.auto = true; g.S.free = false; this.sims.push(g); }
     get guests() { return this.sims.slice(1); }
     byTag(t) { return this.sims.find(s => s.S.tag === t); }
     owner(id) { return this.sims.find(s => s.byId.has(id)) || this.sims.find(s => s.S.tag === (id < ID ? this.host.S.tag : Math.floor(id / ID))); }
@@ -56,13 +56,15 @@ var SS = globalThis.SS || (globalThis.SS = {});
     /* ---------- relações ---------- */
     key(a, b) { const x = a.S.tag, y = b.S.tag; return x < y ? `${x}-${y}` : `${y}-${x}`; }
     get(a, b) { return this.rel[this.key(a, b)]; }
+    // O povo do jogador sabe deste outro? Quem observa sabe de todos.
+    sees(o) { const h = this.host; return o === h || !!h.S.watch || this.known(h, o); }
     known(a, b) { return !!this.get(a, b); }
     partners(s, st) { return this.sims.filter(o => o !== s && this.get(s, o) && (!st || this.get(s, o).st === st)); }
     // Valores parecidos aproximam; intolerância e combatividade afastam
     affinity(a, b) { let d = 0, n = 0; for (const k of ['coop', 'liberty', 'curio', 'faith', 'eco']) { d += Math.abs(a.S.vals[k] - b.S.vals[k]); n++; } return clamp(.62 - d / n / 42 - (a.S.ills.intol + b.S.ills.intol - 40) / 190 - (a.S.vals.milit + b.S.vals.milit - 80) / 260, -1, 1); }
     canMeet(a, b) { const r = s => 17 + s.S.era * 9 + Math.min(120, s.boatRange() * 1.6), d = this.dist(a, b); if (d > Math.max(r(a), r(b))) return false; return !!(a.reach?.[this.w.i(b.S.cx, b.S.cy)] || b.reach?.[this.w.i(a.S.cx, a.S.cy)]) || Math.max(a.S.era, b.S.era) >= 7; }
     touching(a, b) { return this.dist(a, b) < 26 + Math.sqrt(a.S.blds.length + b.S.blds.length) * 1.5; }
-    news(k, t, a, b, loud) { const h = this.host; if (a === h || b === h || (a && this.known(h, a)) || (b && this.known(h, b))) { const s = a === h ? b : a; h.log(k, t, s?.S.cx, s?.S.cy); if (loud) h.emit('dip', { k, t }); } }
+    news(k, t, a, b, loud) { const h = this.host; if ((a && this.sees(a)) || (b && this.sees(b))) { const s = a === h ? b : a; h.log(k, t, s?.S.cx, s?.S.cy, 1); if (loud) h.emit('dip', { k, t }); } }
     set(a, b, st) { const r = this.get(a, b); r.st = st; r.m = this.host.S.month; r.war = st === 'guerra' ? { s: 0, y: 0 } : null; for (const s of [a, b]) s.computeMods(); }
     meet(a, b) { const v = Math.round(clamp(this.affinity(a, b) * 34 + this.rng.range(-8, 10), -45, 45)); this.rel[this.key(a, b)] = { v, st: 'contato', m: this.host.S.month }; }
     year() {
@@ -71,7 +73,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
         const a = l[i], b = l[j]; if (!this.sims.includes(a) || !this.sims.includes(b)) continue; const pl = a === h; let r = this.get(a, b);
         if (!r) { if (this.canMeet(a, b) && rng.chance(.35)) { this.meet(a, b); if (pl) h.S.dip.push({ k: 'contato', w: b.S.tag }); else this.news('info', `${a.S.name} e ${b.S.name} se encontraram.`, a, b); } continue; }
         const af = this.affinity(a, b), near = this.touching(a, b); r.v = clamp(r.v + af * 2.2 + (r.st === 'comercio' ? .9 : r.st === 'alianca' ? 1.1 : 0) - (near ? .5 + (a.S.vals.milit + b.S.vals.milit) / 130 : 0) - (a.lacks && b.ease?.[a.lacks === 'food' ? 'farm' : a.lacks] > .2 ? 2.5 : 0) - (b.lacks && a.ease?.[b.lacks === 'food' ? 'farm' : b.lacks] > .2 ? 2.5 : 0) - r.v * .015 + rng.range(-2.2, 2.2), -100, 100);
-        if (this.faithPair(a, b, r)) continue; if (r.st === 'guerra') { this.warYear(a, b, r); continue; }
+        if (this.faithPair(a, b, r) || this.econPair(a, b, r)) continue; if (r.st === 'guerra') { this.warYear(a, b, r); continue; }
         const mil = (a.S.vals.milit + b.S.vals.milit) / 200, queued = k => h.S.dip.some(d => d.k === k && d.w === b.S.tag), wait = h.S.month - r.m > 60;
         if (r.st === 'contato' && r.v > 14 && wait && rng.chance(.2)) { if (pl) { if (!queued('comercio')) h.S.dip.push({ k: 'comercio', w: b.S.tag }); } else { this.set(a, b, 'comercio'); } }
         else if (r.st === 'comercio' && r.v > 55 && wait && rng.chance(.1)) { if (pl) { if (!queued('alianca')) h.S.dip.push({ k: 'alianca', w: b.S.tag }); } else { this.set(a, b, 'alianca'); this.news('good', `${a.S.name} e ${b.S.name} firmam uma aliança.`, a, b); } }
@@ -98,7 +100,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
     /* ---------- diplomacia do jogador ---------- */
     wait() { const S = this.host.S; return Math.max(0, Math.ceil((84 - (S.month - (S.lastEmb ?? -999))) / 12)); }
-    embassy(tag) { const h = this.host, b = this.byTag(tag); if (!b || h.S.pending || h.S.over || this.wait() || !this.known(h, b)) return false; h.S.lastEmb = h.S.month; h.ask({ type: 'dip', k: 'embaixada', w: tag }); return true; }
+    embassy(tag) { const h = this.host, b = this.byTag(tag); if (!b || h.S.watch || h.S.pending || h.S.over || this.wait() || !this.known(h, b)) return false; h.S.lastEmb = h.S.month; h.ask({ type: 'dip', k: 'embaixada', w: tag }); return true; }
     next() { const h = this.host, q = h.S.dip; while (q.length) { const d = q.shift(), b = this.byTag(d.w), r = b && this.get(h, b); if (!r || (d.k === 'paz' && r.st !== 'guerra') || (d.k !== 'paz' && r.st === 'guerra')) continue; h.ask({ type: 'dip', ...d }); return true; } return false; }
     decision(p) {
       const h = this.host, b = this.byTag(p.w), N = b?.S.name || 'Um povo', r = b ? this.get(h, b) : null; if (!r) return { kind: 'Diplomacia', title: 'A embaixada voltou', text: 'Não havia mais ninguém lá para receber a mensagem.', opts: [{ t: 'Que pena', d: 'O caminho fica aberto.', do: '', l: {}, mods: {} }] };
@@ -112,21 +114,21 @@ var SS = globalThis.SS || (globalThis.SS = {});
         alianca: { title: `${N} propõe aliança`, text: `Anos de boas trocas viraram confiança. Se um for atacado, o outro vem. ${who}`, opts: [O('Selar a aliança', 'Dois povos, uma palavra.', 'alianca', { coop: 1 }), O('Seguir só como parceiros', 'Amizade sem juramento.', 'nada', { liberty: .4 })] },
         paz: { title: 'Bandeira branca', text: `A guerra contra ${N} cansou os dois lados. ${r.war && r.war.s > 0 ? 'Estamos em vantagem.' : r.war && r.war.s < 0 ? 'Eles estão em vantagem.' : 'Ninguém está vencendo.'}`, opts: [peace('Fazer as pazes', 'Cada um enterra os seus.', { milit: -.3, coop: .6 }), O('Exigir tributo', 'Paz, mas com preço.', 'tributo', { milit: .6, coop: -.6 }, {}, r.war && r.war.s > 0 ? null : 'estar vencendo a guerra'), O('Lutar até o fim', 'Ainda não acabou.', 'nada', { milit: 1 })] },
         embaixada: { title: `Embaixada: ${N}`, text: `${who} Hoje: ${STATE[r.st].toLowerCase()}, ${rel}.`, opts: r.st === 'guerra' ? [O('Propor paz', 'Alguém precisa começar.', 'paz', { milit: -.6, coop: .4 }, {}, r.war.y < 2 ? 'mais tempo de guerra' : null), O('Nada a dizer', 'A embaixada volta calada.', 'nada', {})] : [O('Enviar presentes', 'Quem recebe lembra.', 'presente', { coop: 1 }, gift), ...(r.st === 'contato' ? [O('Propor comércio', 'Abrir rotas entre as cidades.', 'comercio', { liberty: .5, work: .4 }, {}, lv < 5 ? `relação de 5 (hoje ${Math.round(lv)})` : null)] : []), ...(r.st !== 'alianca' ? [O('Propor aliança', 'Um juramento entre povos.', 'alianca', { coop: 1 }, {}, r.st !== 'comercio' ? 'comércio entre os povos' : lv < 45 ? `relação de 45 (hoje ${Math.round(lv)})` : null)] : []), O('Exigir tributo', 'Com o exército logo atrás.', 'extorquir', { milit: .8, coop: -.7 }, {}, stronger ? null : 'ser bem mais forte que eles'), war] },
-        ...this.faithDecisions(p, h, b, O),
+        ...this.faithDecisions(p, h, b, O), ...this.econDecisions(p, h, b, O),
       }[p.k];
-      if (p.k === 'embaixada') o.opts.push(...this.faithOptions(h, b, r, O));
+      if (p.k === 'embaixada') o.opts.push(...this.econOptions(h, b, r, O), ...this.faithOptions(h, b, r, O));
       if (!o.opts.some(q => q.do === 'nada')) o.opts.push(O('Esperar um momento melhor', 'Nem tudo se decide hoje.', 'nada', {})); return { kind: 'Entre povos', ...o };
     }
     choose(p, o) {
       const h = this.host, b = this.byTag(p.w), r = b && this.get(h, b); if (!r || !o.do) return; const v = x => { r.v = clamp(r.v + x, -100, 100); }, N = b.S.name; if (Object.keys(o.eff || {}).length) h.applyEff(o.eff, `Contato com ${N}`);
-      if (!this.faithChoose(p, o, h, b, r)) switch (o.do) {
+      if (!this.faithChoose(p, o, h, b, r) && !this.econChoose(p, o, h, b, r)) switch (o.do) {
         case 'presente': v(20); b.S.stock.food += 20; h.shift('coop', 1.5, `Presentes a ${N}`); break; case 'observar': v(3); h.shift('curio', 2, `Conhecer ${N}`); break; case 'ameaca': v(-18); h.mood('stab', 4, 3); h.shift('milit', 2, `Encontro com ${N}`); break; case 'fechar': v(-6); h.shift('liberty', -2, `Encontro com ${N}`); break; case 'comercio': v(8); this.set(h, b, 'comercio'); break;
         case 'pedagio': v(-14); h.S.stock.metal += 8 + h.S.era * 4; h.S.stock.stone += 15; break; case 'recusar': v(-7); break; case 'alianca': v(10); this.set(h, b, 'alianca'); break; case 'paz': this.peace(h, b); break; case 'tributo': this.peace(h, b, true); v(-12); break; case 'extorquir': for (const q in b.S.stock) { const t = b.S.stock[q] * .25; b.S.stock[q] -= t; h.S.stock[q] += t; } v(-38); h.S.ills.intol = clamp(h.S.ills.intol + 3, 0, 100); if (r.st !== 'contato') this.set(h, b, 'contato'); break; case 'guerra': this.declare(h, b, h, b); break;
       }
-      if (!['paz', 'tributo', 'guerra', 'santa'].includes(o.do)) h.log('gov', `${N}: ${o.t.toLowerCase()}.`, b.S.cx, b.S.cy);
+      if (!['paz', 'tributo', 'guerra', 'santa', 'gecon', 'embargo'].includes(o.do)) h.log('gov', `${N}: ${o.t.toLowerCase()}.`, b.S.cx, b.S.cy);
     }
 
-    pack() { for (const g of this.guests) { g.S.rng = g.rng.s; if (g.S.log.length > 30) g.S.log.splice(0, g.S.log.length - 30); if (g.S.hist.length > 3) g.S.hist.splice(0, g.S.hist.length - 3); } return { others: this.guests.map(g => g.S), rel: this.rel, gone: this.gone, camps: this.camps, rng: this.rng.s }; }
+    pack() { const [L, H] = this.host.S.watch ? [80, 400] : [30, 3]; for (const g of this.guests) { g.S.rng = g.rng.s; if (g.S.log.length > L) g.S.log.splice(0, g.S.log.length - L); if (g.S.hist.length > H) g.S.hist.splice(0, g.S.hist.length - H); } return { others: this.guests.map(g => g.S), rel: this.rel, gone: this.gone, camps: this.camps, graves: this.graves, rng: this.rng.s }; }
   }
   Object.assign(SS, { Planet, REL_STATE: STATE });
 })();
