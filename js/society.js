@@ -141,8 +141,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   for (const k in PATHS) PATHS[k].id = k;
   const eraName = (era, path = C) => PATHS[path]?.eras[era] || SS.ERAS[era].name;
 
-  /* ---------- dilemas ligados às mazelas e à visita ---------- */
-  const avg = S => Object.values(S.ills).reduce((a, b) => a + b, 0) / 6;
+  /* ---------- dilemas ligados às mazelas ---------- */
   SS.DILEMMAS.push(
     { id: 'ladroes', min: 1, max: 9, title: 'Portas trancadas', text: 'Faz pouco tempo ninguém trancava nada. Agora somem grãos, ferramentas e o sono.', when: S => S.ills.crime > 38, repeat: 30, opts: [
       { t: 'Mais guardas nas ruas', d: 'Funciona, e todos se sentem vigiados.', eff: { ills: { crime: -14 }, happy: -3, vals: { liberty: -6, milit: 5 } }, lean: { milit: 1, liberty: -.5 } },
@@ -168,11 +167,6 @@ var SS = globalThis.SS || (globalThis.SS = {});
       { t: 'Proibir', d: 'Os porões agradecem.', eff: { ills: { vice: -8, crime: 10 }, happy: -5, vals: { liberty: -4 } }, lean: { faith: .6, liberty: -.7 } },
       { t: 'Cuidar de quem precisa', d: 'Menos julgamento, mais ajuda.', eff: { ills: { vice: -13 }, foodPct: -.1, vals: { coop: 4 } }, lean: { coop: 1 } },
       { t: 'Cobrar imposto de cada copo', d: 'O tesouro sorri.', eff: { ills: { vice: 5 }, mod: 'Imposto das tavernas', mods: { trade: .1 } }, lean: { work: .4, coop: -.5 } }] },
-    { id: 'alien', min: 1, max: 8, alien: true, title: 'Luzes sobre a praça', text: 'Uma nave prateada pousou sem amassar uma flor. Os visitantes observaram o povo por muito tempo e gostaram do que viram. Querem ajudar.', when: (S, st) => S.q > .5 && avg(S) < 27 && st.stab > 62, opts: [
-      { t: 'Aceitar os mentores', d: 'O conhecimento de outros céus. A história vai correr.', eff: { knowPct: 1, happy: 10, alien: 1, mod: 'Mentores estelares', mods: { know: .7, health: 8 }, years: 60, vals: { curio: 8 } }, lean: { curio: 1, liberty: .3 } },
-      { t: 'Aprender a amizade, não a técnica', d: 'Eles ensinam a conversar melhor.', eff: { happy: 14, stab: 14, ills: { intol: -15, crime: -8, fanat: -8 }, mod: 'Amizade estelar', mods: { happy: 5, stab: 5 }, vals: { coop: 6 } }, lean: { coop: 1 } },
-      { t: 'Adorá-los como deuses', d: 'Eles ficam constrangidos.', eff: { stab: 12, ills: { fanat: 18 }, vals: { faith: 14, curio: -4 } }, lean: { faith: 1 } },
-      { t: 'Pedir que partam', d: 'Nossa história é nossa.', eff: { stab: 6, happy: -3, vals: { milit: 4, work: 5 } }, lean: { milit: .8, curio: -.6 } }] },
   );
   SS.DILEMMAS.push(
     { id: 'redondo', min: 3, max: 6, form: 'esfera', title: 'A sombra na lua', text: 'Uma navegadora notou que a sombra do mundo na lua é sempre redonda. Ela quer partir para o oeste e voltar pelo leste.', opts: [

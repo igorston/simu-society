@@ -18,16 +18,24 @@ Abra o `index.html` no navegador. Não precisa instalar nada nem ter internet.
 
 O jogo salva sozinho no navegador a cada cinco ciclos de estações. No menu dá para baixar o mundo em arquivo e abrir depois. Há um único espaço de salvamento automático: começar um novo mundo substitui o anterior.
 
+## Modos
+
+- **História**: você cria o mundo e o povo e participa das grandes decisões. Cada caminho tem pré-requisitos, os números do povo mudam com o que ele vive e nenhuma partida se repete, nem com a mesma semente.
+- **Sandbox**: pintar o mapa, usar poderes e desastres, mexer nos números e impor qualquer caminho.
+
 ## Como funciona
 
-- **Mundo**: gerado por semente, com formato, tamanho, água, recursos, florestas, relevo, temperatura e chuva. Também dá para pintar o mapa à mão, baixar e abrir mapas.
-- **Formato do mundo**: mapa aberto, planeta esférico (dá a volta de leste a oeste, com polos, equador e hemisférios) ou Terra plana (disco com muralha de gelo e vazio). Os dois últimos têm uma vista do espaço, pelo botão "Espaço" ou afastando o zoom ao máximo.
-- **Povo**: oito valores (cooperação, liberdade, curiosidade...) decidem como as pessoas dividem o trabalho, o que constroem, o que pesquisam e que escolhas apoiam. Podem ser ajustados durante a partida.
-- **Tempo**: a história começa em 12.000 a.C. Um ciclo de quatro estações vale séculos no Neolítico e um ano na Era Digital, então chegar ao espaço acontece por volta de 2060 d.C. ou depois. Sociedades exemplares adiantam um pouco; mentores alienígenas adiantam muito.
-- **Mazelas**: criminalidade, corrupção, desigualdade, intolerância, fanatismo e vícios têm causas, efeitos e uma propensão que você ajusta.
-- **Decisões**: a cada era o povo escolhe como se governar, entre 74 formas de governo, e dilemas surgem no caminho. Cada governo muda a produção, as mazelas, as cores e o traçado da cidade. Também dá para propor reformas.
-- **Sociedades alternativas**: arcana, clockpunk, steampunk, dieselpunk, atompunk, cyberpunk, solarpunk, biopunk e pós-apocalíptica. Cada uma pede que a sociedade tenha vivido certas coisas.
-- **Desastres**: naturais (terremoto, vulcão, seca...) e consequências do que a sociedade faz (chuva ácida, desertificação, avanço do mar, acidente nuclear...). O painel "Ambiente e riscos" mostra a chance, a causa e o estrago possível de cada um. A destruição depende do desastre e do material: vento leva tendas, tremor derruba adobe e tijolo. Há um teto por evento, menor se a cidade acabou de sofrer.
+- **Mundo**: cada semente gera um mundo único, sempre pelas mesmas regras geográficas. Placas tectônicas erguem cordilheiras e vulcões onde colidem; ventos levam chuva do mar e deixam desertos atrás das montanhas; rios descem até o mar e se juntam; metal aparece nas cordilheiras e carvão nas bacias antigas. Há mapa aberto, planeta esférico e Terra plana, de Pequeno a Gigante, com um ou vários continentes.
+- **Água**: a pé só se atravessa a rasa. A funda pede barcos, que gastam madeira, envelhecem e vão mais longe a cada era.
+- **Trabalho**: o povo pende para o recurso farto e próximo que combina com seus traços, sem abandonar os outros. Buscar longe rende menos.
+- **Custos**: descobertas, viradas de era, prédios, estradas, pontes, barcos e consertos gastam material.
+- **Números do povo**: oito valores e seis mazelas mudam com escolhas, acontecimentos e modo de vida. O painel mostra os motivos.
+- **Tempo**: a história começa em 12.000 a.C. Um ciclo de quatro estações vale séculos no Neolítico e um ano na Era Digital.
+- **Governos e sociedades alternativas**: 74 formas de governo e nove caminhos (steampunk, cyberpunk, solarpunk...), cada um com condições próprias.
+- **Mitos**: antes do método científico, um vulcão ou um eclipse é um recado. A leitura que o povo faz vira crença e pode mudar seu rumo.
+- **Gênios e figuras**: gênios impulsionam a própria área, e polímatas, várias. Pacifistas, conquistadores, tiranos e outros arquétipos surgem conforme a direção da sociedade. Todos os nomes são inventados.
+- **Visitantes do céu**: raros. A reação e a pontuação da sociedade decidem entre simbiose, culto, parasitismo, guerra ou partida.
+- **Desastres**: naturais ou causados pela sociedade. O painel mostra a chance, a causa e o estrago possível. A destruição depende do desastre e do material.
 
 ## Código
 
@@ -37,8 +45,11 @@ JavaScript puro, sem dependências nem build. Arte e música são geradas por c�
 |---|---|
 | `js/data.js` | Eras, valores, tecnologias, construções e dilemas. Comece por aqui para criar conteúdo. |
 | `js/society.js` | Governos, mazelas, sociedades alternativas, calendário e os dilemas ligados a eles |
-| `js/world.js` | Geração do mapa, camadas e caminhos |
+| `js/rules.js` | Pré-requisitos, custos, barcos e o que muda o caráter de um povo |
+| `js/geo.js` | Geração geográfica do mundo |
+| `js/world.js` | Camadas do mapa, edição e caminhos |
 | `js/sim.js` | Simulação: economia, população, ambiente, desastres e política. Não depende do navegador. |
+| `js/events.js` | Mitos, gênios, figuras e visitantes |
 | `js/sprites.js` | Pixel art procedural |
 | `js/render.js` | Desenho do mapa, pessoas, clima e efeitos |
 | `js/orbit.js` | Vista do espaço: globo e disco |

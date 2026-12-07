@@ -1,7 +1,7 @@
-/* Mundo: geração procedural, camadas do mapa, edição e caminhos. */
+/* Mundo: camadas do mapa, edição e caminhos. */
 var SS = globalThis.SS || (globalThis.SS = {});
 (() => {
-  const { clamp, fbm, hash2, Rng, b64 } = SS;
+  const { clamp, Rng, b64 } = SS;
   // A ordem também é a "altura visual": números maiores são desenhados por cima.
   const T = { DEEP: 0, SHALLOW: 1, SAND: 2, DIRT: 3, MEADOW: 4, GRASS: 5, SWAMP: 6, TUNDRA: 7, HILL: 8, MOUNTAIN: 9, PEAK: 10, VOID: 11 };
   const TNAME = ['Mar profundo', 'Água rasa', 'Areia', 'Terra exposta', 'Campo seco', 'Campina', 'Pântano', 'Tundra', 'Colina', 'Montanha', 'Pico nevado', 'Vazio'];
@@ -10,7 +10,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   const RNAME = ['', 'Arbusto de frutas', 'Rochas', 'Veio de metal', 'Veio de carvão'];
   const RES_UNIT = 4; // cada ponto de "amt" rende 4 unidades
 
-  const SIZES = { pequeno: 64, medio: 96, grande: 128 };
+  const SIZES = { pequeno: 64, medio: 96, grande: 128, gigante: 256 };
   const DEFAULTS = { seed: 'ipê-amarelo', size: 'medio', form: 'regional', shape: 'continente', water: 45, temp: 50, rain: 50, mount: 45, trees: 55, res: 50, disasters: 50 };
 
   class World {
@@ -22,6 +22,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       this.terr = new Uint8Array(n); this.tree = new Uint8Array(n); this.temp = new Uint8Array(n);
       this.fert = new Uint8Array(n); this.res = new Uint8Array(n); this.amt = new Uint8Array(n);
       this.road = new Uint8Array(n); this.poll = new Float32Array(n); this.bld = new Int32Array(n); this.soft = new Uint8Array(n);
+      this.volc = []; // tiles dos vulcões
       this.dirty = new Set(); this.allDirty = true;
       this.version = 0;
     }
@@ -36,7 +37,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     recenter(x) {
       if (!this.wrap) return x; const W = this.W, to = W >> 1, d = to - x;
       for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'poll']) { const a = this[k], b = a.slice(); for (let y = 0; y < this.H; y++) for (let c = 0; c < W; c++) a[y * W + (((c + d) % W) + W) % W] = b[y * W + c]; }
-      this.allDirty = true; this.version++; return to;
+      this.volc = this.volc.map(i => (i / W | 0) * W + (((i % W + d) % W) + W) % W); this.allDirty = true; this.version++; return to;
     }
     mark(i) { this.dirty.add(i); }
     isWater(i) { return this.terr[i] <= T.SHALLOW; }
@@ -50,61 +51,6 @@ var SS = globalThis.SS || (globalThis.SS = {});
     }
     countTrees() { let s = 0; for (let i = 0; i < this.n; i++) s += this.tree[i]; return s; }
 
-    static generate(o) {
-      const opt = { ...DEFAULTS, ...o }, W = SIZES[opt.size] || 96, H = W, w = new World(W, H, opt.form), ball = w.wrap, flat = opt.form === 'plana';
-      const seed = SS.hashStr(String(opt.seed)) % 1e6, rng = new Rng(seed + 11);
-      // No planeta esférico o ruído precisa fechar a volta, então a frequência é ajustada para caber um número inteiro de vezes
-      const fr = f => ball ? Math.max(2, Math.round(W * f)) / W : f, noise = (x, y, f, s, oct) => { const g = fr(f); return fbm(x * g, y * g, s, oct, ball ? Math.round(W * g) : 0); };
-      const elev = new Float32Array(w.n), sc = fr(5.2 / 96), sp = ball ? Math.round(W * sc) : 0;
-      const isles = Array.from({ length: 9 }, () => [rng.range(.12, .88), rng.range(.12, .88), rng.range(.1, .2)]);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const u = x / (W - 1), v = y / (H - 1);
-        const wx = (noise(x, y, 5.2 / 96 * .8, seed + 90, 3) - .5) * 2.2, wy = (noise(x, y, 5.2 / 96 * .8, seed + 140, 3) - .5) * 2.2;
-        let e = fbm(x * sc + wx, y * sc + wy, seed, 5, sp);
-        const d = Math.hypot(u - .5, v - .5) * 2, edge = Math.max(Math.abs(u - .5), Math.abs(v - .5)) * 2;
-        if (opt.shape === 'continente') e += .2 - d * d * .42;
-        else if (opt.shape === 'arquipelago') { let b = -.2; for (const [ix, iy, r] of isles) b = Math.max(b, .2 - Math.hypot(u - ix, v - iy) / r * .22); e += b; }
-        else if (opt.shape === 'pangeia') e += .17 - Math.pow(edge, 7) * .5;
-        else if (opt.shape === 'lagos') { e = .42 + Math.abs(e - .5) * 1.5 - .02; }
-        else if (opt.shape === 'costa') e += ball ? (.25 - Math.abs(u - .5)) * .9 : (u - .42) * .75;
-        elev[y * W + x] = e;
-      }
-      const sorted = (flat ? elev.filter((_, i) => w.place(i % W, i / W | 0).r < .9) : Float32Array.from(elev)).sort();
-      // O nível do mar é um percentil: "água 45" cobre mais ou menos 45% do mapa.
-      const sea = sorted[Math.floor(clamp(opt.water / 100, .03, .85) * (sorted.length - 1))], top = sorted[Math.floor(sorted.length * .995)];
-      const mLine = 1.02 - opt.mount / 100 * .55;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const i = y * W + x, e = elev[i];
-        const h = (e - sea) / Math.max(.02, top - sea);
-        const pl = w.place(x, y), lat = ball || flat ? pl.lat * 1.5 - .32 : y / H; // mapa aberto: norte frio, sul quente; planetas: polos frios
-        const t = clamp(.12 + lat * .55 + (opt.temp - 50) / 100 * .9 + (noise(x, y, .06, seed + 300, 3) - .5) * (ball || flat ? .28 : .5) - Math.max(0, h) * .18 + .12, 0, 1);
-        const m = clamp(noise(x, y, .055, seed + 500, 4) * 1.5 - .25 + (opt.rain - 50) / 100 * .9, 0, 1);
-        w.temp[i] = t * 255;
-        let k;
-        if (h < -.16) k = T.DEEP; else if (h < 0) k = T.SHALLOW;
-        else if (h > mLine + .16) k = T.PEAK; else if (h > mLine) k = T.MOUNTAIN; else if (h > mLine - .17) k = T.HILL;
-        else if (h < .035 && t > .2) k = T.SAND;
-        else if (t < .2) k = T.TUNDRA;
-        else if (t > .62 && m < .26) k = T.SAND;
-        else if (m < .36) k = T.MEADOW;
-        else if (m > .78 && h < .2) k = T.SWAMP;
-        else k = T.GRASS;
-        w.terr[i] = k;
-        w.fert[i] = clamp(TFERT[k] * (.7 + m * .5), 0, 255);
-        // Florestas em manchas
-        if (k >= T.SAND && k <= T.HILL) {
-          const f = noise(x, y, .11, seed + 700, 4), den = opt.trees / 100;
-          const want = f + (m - .5) * .35 + (den - .5) * .62 - (k === T.SAND ? .3 : k === T.HILL ? .06 : k === T.TUNDRA ? .05 : 0);
-          if (want > .56 && hash2(x, y, seed) < .93) w.tree[i] = want > .68 ? 3 : want > .61 ? 2 : 1;
-          else if (hash2(x, y, seed + 1) < .025 * den * 2) w.tree[i] = 1 + (hash2(x, y, seed + 2) * 3 | 0);
-        }
-      }
-      if (ball || flat) w.shapePlanet(seed);
-      w.carveRivers(elev, sea, rng, 2 + Math.round(opt.rain / 22), Math.round(W / 96 * 3));
-      w.scatter(opt, rng);
-      return w;
-    }
-
     // Calotas polares e, na Terra plana, a muralha de gelo e o vazio
     shapePlanet(seed) {
       const { W, H, terr } = this, set = (i, t) => { terr[i] = t; this.fert[i] = TFERT[t]; this.tree[i] = 0; };
@@ -116,41 +62,14 @@ var SS = globalThis.SS || (globalThis.SS = {});
       }
     }
 
-    carveRivers(elev, sea, rng, count, minLen) {
-      const { W, H, terr } = this;
-      const starts = [];
-      for (let i = 0; i < this.n; i++) if (terr[i] >= T.HILL && terr[i] !== T.VOID && (this.form !== 'plana' || this.place(i % W, i / W | 0).r < .85)) starts.push(i);
-      if (!starts.length) return;
-      for (let r = 0; r < count; r++) {
-        // Caminho de menor custo até a água (subir custa caro), para sempre chegar ao mar.
-        const s = rng.pick(starts), prev = new Int32Array(this.n).fill(-1), dist = new Float32Array(this.n).fill(1e9), heap = new Heap();
-        dist[s] = 0; heap.push(s, 0); let end = -1;
-        while (heap.size) {
-          const c = heap.pop(); if (terr[c] <= T.SHALLOW) { end = c; break; }
-          const cx = c % W, cy = (c / W) | 0;
-          for (const [dx, dy] of D4) {
-            const x = cx + dx, y = cy + dy; if (!this.inb(x, y)) continue;
-            const ni = this.i(x, y); if (terr[ni] === T.VOID) continue; const climb = Math.max(0, elev[ni] - elev[c]);
-            const nd = dist[c] + .3 + climb * 160 + SS.vnoise(x * .33, y * .33, 77 + r) ** 2 * 9;
-            if (nd < dist[ni]) { dist[ni] = nd; prev[ni] = c; heap.push(ni, nd); }
-          }
-        }
-        const path = []; for (let c = end; c >= 0; c = prev[c]) path.push(c);
-        if (path.length < minLen) continue;
-        for (const c of path) if (terr[c] > T.SHALLOW) {
-          terr[c] = T.SHALLOW; this.tree[c] = 0; this.fert[c] = 0;
-          for (const [dx, dy] of D4) { const x = c % W + dx, y = (c / W | 0) + dy; if (this.inb(x, y)) { const ni = this.i(x, y); if (terr[ni] > T.SHALLOW) { this.fert[ni] = Math.min(255, this.fert[ni] + 35); if (terr[ni] === T.SAND || terr[ni] === T.MEADOW) terr[ni] = T.GRASS; } } }
-        }
-      }
-    }
-
-    scatter(opt, rng) {
+    // geo.conv = força da colisão de placas; geo.wet = umidade; geo.alt = altitude
+    scatter(opt, rng, geo) {
       const k = opt.res / 50, W = this.W, land = [];
       for (let i = 0; i < this.n; i++) if (this.terr[i] > T.SHALLOW && this.terr[i] !== T.VOID) land.push(i);
       if (!land.length) return;
-      const put = (type, count, filter, spread) => {
+      const put = (type, count, filter, spread, taste) => {
         for (let c = 0, tries = 0; c < count && tries < count * 60; tries++) {
-          const i = rng.pick(land); if (!filter(this.terr[i]) || this.res[i]) continue;
+          const i = rng.pick(land); if (!filter(this.terr[i]) || this.res[i]) continue; if (taste && tries < count * 45 && rng.next() > taste(i)) continue;
           const cx = i % W, cy = (i / W) | 0, n = rng.int(2, spread);
           for (let j = 0; j < n; j++) {
             const x = cx + rng.int(-1, 1) * (j ? 1 : 0), y = cy + rng.int(-1, 1) * (j ? 1 : 0);
@@ -164,10 +83,11 @@ var SS = globalThis.SS || (globalThis.SS = {});
       };
       const a = land.length / 5000, flat = t => t >= T.MEADOW && t <= T.TUNDRA, rocky = t => t >= T.HILL && t < T.PEAK;
       const hasHills = land.some(i => rocky(this.terr[i])), anyLand = t => t > T.SHALLOW && t < T.PEAK;
-      put(R.BERRY, 55 * a * k, flat, 4);
+      const ore = i => .12 + geo.conv[i] * 1.6, old = i => .15 + geo.wet[i] * .5 + (1 - geo.alt(i)) * .25 - geo.conv[i]; // metal nas cordilheiras, carvão nas bacias antigas e úmidas
+      put(R.BERRY, 55 * a * k, flat, 4, i => .2 + geo.wet[i]);
       put(R.STONE, 30 * a * k, hasHills ? rocky : anyLand, 5); put(R.STONE, 26 * a * k, anyLand, 3);
-      put(R.ORE, 22 * a * k, hasHills ? rocky : anyLand, 4); put(R.ORE, 9 * a * k, anyLand, 3);
-      put(R.COAL, 16 * a * k, hasHills ? rocky : anyLand, 4); put(R.COAL, 9 * a * k, anyLand, 3);
+      put(R.ORE, 22 * a * k, hasHills ? rocky : anyLand, 4, ore); put(R.ORE, 9 * a * k, anyLand, 3, ore);
+      put(R.COAL, 14 * a * k, anyLand, 4, old); put(R.COAL, 11 * a * k, t => t <= T.SWAMP && t > T.SHALLOW, 4, old);
     }
 
     // Quão bom é este lugar para começar? Devolve notas de 0 a 1.
@@ -204,8 +124,14 @@ var SS = globalThis.SS || (globalThis.SS = {});
       }
       return out;
     }
+    // Como reach, mas com barcos: cruza até "range" tiles seguidos de água funda. Marca em sail as rotas navegáveis.
+    explore(from, range) {
+      const out = new Uint8Array(this.n), dd = new Uint16Array(this.n).fill(65535), sail = new Uint8Array(this.n), q = [from]; out[from] = 1; dd[from] = 0;
+      for (let h = 0; h < q.length; h++) { const c = q[h], cx = c % this.W, cy = (c / this.W) | 0; for (const [dx, dy] of D4) { if (!this.inb(cx + dx, cy + dy)) continue; const i = this.i(cx + dx, cy + dy), t = this.terr[i]; if (t >= T.PEAK) continue; const nd = t === T.DEEP ? dd[c] + 1 : 0; if (nd > range || nd >= dd[i]) continue; dd[i] = nd; out[i] = 1; if (t === T.DEEP) sail[i] = 1; q.push(i); } }
+      this.sail = range ? sail : null; return out;
+    }
     stepCost(i, forRoad) {
-      const t = this.terr[i];
+      const t = this.terr[i]; if (t === T.DEEP && !forRoad && this.sail && this.sail[i]) return 1.4;
       if (t === T.DEEP || t >= T.PEAK) return -1;
       if (this.road[i]) return forRoad ? .25 : .6;
       if (t === T.SHALLOW) return 7;
@@ -233,12 +159,12 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
     serialize() {
       const p8 = new Uint8Array(this.n); for (let i = 0; i < this.n; i++) p8[i] = clamp(this.poll[i] * 2.55, 0, 255);
-      const o = { W: this.W, H: this.H, form: this.form, poll: b64.enc(p8) };
+      const o = { W: this.W, H: this.H, form: this.form, volc: this.volc, poll: b64.enc(p8) };
       for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road']) o[k] = b64.enc(this[k]);
       return o;
     }
     static deserialize(o) {
-      const w = new World(o.W, o.H, o.form);
+      const w = new World(o.W, o.H, o.form); w.volc = o.volc || [];
       for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road']) { const a = b64.dec(o[k]); if (a.length !== w.n) throw new Error('Mapa corrompido'); w[k].set(a); }
       const p = b64.dec(o.poll); for (let i = 0; i < w.n; i++) w.poll[i] = p[i] / 2.55;
       return w;
@@ -264,5 +190,5 @@ var SS = globalThis.SS || (globalThis.SS = {});
       return r;
     }
   }
-  Object.assign(SS, { T, TNAME, TFERT, R, RNAME, RES_UNIT, World, WORLD_DEFAULTS: DEFAULTS, D4 });
+  Object.assign(SS, { T, TNAME, TFERT, R, RNAME, RES_UNIT, World, Heap, WORLD_SIZES: SIZES, WORLD_DEFAULTS: DEFAULTS, D4 });
 })();

@@ -277,6 +277,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     return p.outline().c;
   });
   const ufo = () => memo('ufo', () => { const p = new P(64, 34); p.ell(32, 13, 12, 11, (u, v) => v > .3 ? null : u + v < -.6 ? '#fff' : '#90e8e0'); p.ell(32, 12, 3, 4, '#70b860').d(31, 11, INK).d(33, 11, INK); p.ell(32, 19, 29, 8, (u, v) => v < -.3 ? '#f4f6ff' : v < .2 ? '#c0c4dc' : '#8488a8'); for (let k = 0; k < 7; k++) p.r(9 + k * 7, 20, 3, 2, ['#f8e060', '#ff80b0', '#80f0a0'][k % 3]); return p.outline().c; });
+  const volcano = hot => memo('volc' + hot, () => { const p = new P(60, 52); for (let j = 0; j < 40; j++) { const w = 7 + (j / 40) ** 1.35 * 20; for (let x = -Math.round(w); x < w; x++) { const l = -x / w * .5 + (hash2(x >> 1, j >> 1, 8) - .5) * .7, c = j < 9 && l > -.2 && !hot ? '#d8d4dc' : l > .35 ? '#a08c90' : l > -.1 ? '#806c74' : l > -.45 ? '#64525e' : '#4c3e4c'; p.d(30 + x, 9 + j, c); } } p.ell(30, 10, 8, 3, '#3c2c38').ell(30, 10, 6, 2, hot ? '#ffd050' : '#e0582c'); for (const [x, n] of [[27, hot ? 30 : 12], [33, hot ? 24 : 8], [30, hot ? 36 : 5]]) for (let j = 0; j < n; j++) p.r(x + Math.sin(j * .4 + x) * 2 + (x - 30) * j * .05, 11 + j, 2, 1, j % 4 ? '#f07830' : '#ffc850'); return p.outline().c; });
   const flame = f => memo('fl' + f, () => { const p = new P(16, 20), s = [0, 1.5, -1, .5][f]; for (let j = 0; j < 16; j++) { const w = j < 11 ? .6 + (j / 11) ** 1.3 * 5.2 : 5.8 - (j - 11) * .8, x = 8 + Math.sin(j * .5 + f * 1.6) * (1 - j / 16) * 2.4 + s * .2; p.r(x - w, 3 + j, w * 2, 1, '#e8502c'); if (j > 4) p.r(x - w * .65, 3 + j, w * 1.3, 1, '#f89434'); if (j > 8) p.r(x - w * .35, 3 + j, w * .8, 1, '#ffe078'); } return p.c; });
 
   /* ---------- ícones da interface ---------- */
@@ -334,7 +335,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
   const Sprites = {
     tree: (k, s, se, v) => memo(`t${k}${s}${se}${v}`, () => drawTree(k, s, se, v)), res: (t, v, se) => memo(`r${t}${v}${se}`, () => drawRes(t, v, se)),
-    building, staged, ground: (t, lv, se, gov) => memo(`g${t}${lv >= 8}${se}${gov}`, () => groundBld(t, lv, se, GOVS[gov].color)), person, animal, car, boat, flyer, ufo, rocket, flame, icon, iconURL, PAD, HMAX,
+    building, staged, ground: (t, lv, se, gov) => memo(`g${t}${lv >= 8}${se}${gov}`, () => groundBld(t, lv, se, GOVS[gov].color)), person, animal, car, boat, flyer, ufo, volcano, rocket, flame, icon, iconURL, PAD, HMAX,
   };
   Object.assign(SS, { Sprites, mixHex: mix, dk, lt, rgb });
 })();

@@ -2,7 +2,7 @@
      node tests/sim.test.js            -> verificações
      node tests/sim.test.js balance    -> relatório de balanceamento por semente e perfil */
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
-for (const f of ['util', 'data', 'society', 'world', 'sim']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'), { filename: f + '.js' });
+for (const f of ['util', 'data', 'society', 'rules', 'world', 'geo', 'sim', 'events']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'), { filename: f + '.js' });
 const SS = globalThis.SS;
 
 function make(seed, preset = 0, wo = {}, extra = {}) {
@@ -32,7 +32,7 @@ if (process.argv[2] === 'balance') {
     const a = run(make('igual'), 60), b = run(make('igual'), 60); assert.deepStrictEqual([...a.w.terr], [...b.w.terr]); assert.strictEqual(JSON.stringify(a.S), JSON.stringify(b.S));
   });
   test('todos os formatos e extremos de mapa têm lugar para começar', () => {
-    for (const shape of ['continente', 'arquipelago', 'pangeia', 'lagos', 'costa']) for (const size of ['pequeno', 'grande']) for (const o of [{}, { water: 70 }, { temp: 0, rain: 0 }, { temp: 100, rain: 100, mount: 100 }, { trees: 0, res: 5 }]) { const w = SS.World.generate({ seed: shape + size, shape, size, ...o }); assert(w.bestSite(), shape + size + JSON.stringify(o)); }
+    for (const shape of ['continente', 'continentes', 'arquipelago', 'pangeia', 'lagos', 'costa']) for (const size of ['pequeno', 'grande']) for (const o of [{}, { water: 70 }, { temp: 0, rain: 0 }, { temp: 100, rain: 100, mount: 100 }, { trees: 0, res: 5 }]) { const w = SS.World.generate({ seed: shape + size, shape, size, ...o }); assert(w.bestSite(), shape + size + JSON.stringify(o)); }
   });
   test('o estado continua válido ao longo de 250 anos', () => { for (let p = 0; p < SS.PRESETS.length; p++) { const s = make('inv' + p, p); for (let k = 0; k < 10; k++) { run(s, 25); check(s); } } });
   test('salvar e carregar continua a mesma história', () => {
@@ -46,14 +46,14 @@ if (process.argv[2] === 'balance') {
   });
   test('todos os dilemas e opções aplicam sem erro', () => { for (const d of [...SS.DILEMMAS, null]) for (let i = 0; i < (d || SS.DESTINY).opts.length; i++) { const s = make('dil', 0, { size: 'pequeno' }, { auto: false }); s.S.pending = d ? { type: 'dil', id: d.id } : { type: 'destiny' }; s.choose(i); run(s, 1); check(s); } });
   test('todos os desastres e poderes aplicam sem erro', () => {
-    for (const id of [...Object.keys(SS.DIS_NAME), 'chuva', 'fartura', 'floresta', 'inspirar', 'visitantes']) { const s = run(make('dis'), 60); s.risks(); if (id === 'nuclear') { const p = s.findSpot('nuclear'); s.addBuilding('nuclear', p.x, p.y, true); } s.power(id, s.S.cx + 3, s.S.cy + 3); check(s); run(s, 3); check(s); }
+    for (const id of [...Object.keys(SS.DIS_NAME), 'chuva', 'fartura', 'floresta', 'inspirar', 'visitantes']) { const s = run(make('dis'), 60); s.risks(); s.S.free = true; if (id === 'nuclear') { const p = s.findSpot('nuclear'); s.addBuilding('nuclear', p.x, p.y, true); } s.power(id, s.S.cx + 3, s.S.cy + 3); check(s); run(s, 3); check(s); }
   });
   test('desmatar aumenta o risco de deslizamento, enchente e desertificação', () => {
     const s = run(make('mata'), 5), p = id => s.risks().find(r => r.id === id)?.p || 0, a = ['enchente', 'deserto'].map(p); s.w.tree.fill(0); s.treeNow = 0; s.stats(); const b = ['enchente', 'deserto'].map(p); a.forEach((v, i) => assert(b[i] > v));
   });
   test('desastres desligados não acontecem', () => { const s = run(make('calmo', 0, { disasters: 0 }), 150); assert.deepStrictEqual(s.S.disCount, {}); });
   test('todos os governos e caminhos funcionam', () => {
-    for (const g of Object.values(SS.GOVS)) { const s = make('gov', 0, { size: 'pequeno' }, { auto: false }); s.S.era = g.min; s.S.gov = 'bando'; if (g.id === 'bando') continue; s.ask({ type: 'gov', era: g.min }); const o = s.decision().opts.find(o => o.gov === g.id); assert(o, g.id + ' não aparece'); s.choose(o.i); assert.strictEqual(s.S.gov, g.id); run(s, 1); check(s); }
+    for (const g of Object.values(SS.GOVS)) { const s = make('gov', 0, { size: 'pequeno' }, { auto: false }); s.S.era = g.min; s.S.gov = 'bando'; if (g.id === 'bando') continue; s.ask({ type: 'gov', era: g.min }); const o = s.decision().opts.find(o => o.gov === g.id); assert(o, g.id + ' não aparece'); if (o.lock) { s.choose(o.i); assert.notStrictEqual(s.S.gov, g.id, 'governo travado foi aceito'); s.S.pending = null; s.S.gov = g.id; s.computeMods(); } else { s.choose(o.i); assert.strictEqual(s.S.gov, g.id); } run(s, 1); check(s); }
     for (const p of Object.values(SS.PATHS)) { const s = run(make('cam', 2), 30); s.S.era = Math.max(4, p.from); s.S.path = p.id; s.S.pending = null; run(s, 4); check(s); assert(s.eraName()); }
   });
   test('o calendário só anda para a frente e respeita a história', () => {
@@ -61,7 +61,7 @@ if (process.argv[2] === 'balance') {
   });
   test('a destruição respeita o teto e o material', () => {
     const s = run(make('des'), 110); for (const id of ['terremoto', 'tempestade', 'enchente', 'meteoro', 'tsunami', 'vulcao', 'motim']) { s.S.loss = 0; s.fire.clear(); const cap = s.wreckCap(id), b = s.S.lost || 0; s.risks(); s.strike(id, { x: s.S.cx, y: s.S.cy }, {}); assert((s.S.lost || 0) - b <= cap, id); check(s); }
-    assert(s.wreckChance({ t: 'house', lv: 0 }, 'tempestade') > s.wreckChance({ t: 'house', lv: 7 }, 'tempestade') * 3); assert(s.active('house').length >= 2);
+    assert(s.wreckChance({ t: 'house', lv: 0 }, 'tempestade') > s.wreckChance({ t: 'house', lv: 7 }, 'tempestade') * 3); assert(s.count('house') >= 2);
   });
   test('mundos salvos na versão 1 ainda abrem', () => {
     const a = run(make('velho'), 70), o = JSON.parse(a.serialize()); o.v = 1; for (const k of ['path', 'ills', 'tend', 'q', 'cal', 'cal0', 'scale', 'cals', 'alien', 'loss', 'lastReform', 'pendPath']) delete o.S[k]; const b = SS.Sim.load(JSON.stringify(o)); run(b, 20); check(b);
@@ -69,11 +69,74 @@ if (process.argv[2] === 'balance') {
   test('um povo equilibrado num bom lugar raramente se extingue cedo', () => { let x = 0; for (let k = 0; k < 60; k++) if (run(make('b2', 0, {}, { seed: 'b2' + k }), 40).S.over) x++; assert(x <= 2, x + ' de 60 extintos'); });
   test('planeta esférico e Terra plana geram mundos jogáveis em todos os tamanhos', () => {
     for (const form of ['esfera', 'plana']) for (const size of ['pequeno', 'medio', 'grande']) for (const shape of ['continente', 'arquipelago', 'pangeia', 'lagos', 'costa']) { const w = SS.World.generate({ seed: form + shape, form, size, shape }); assert.strictEqual(w.W, { pequeno: 64, medio: 96, grande: 128 }[size]); assert(w.bestSite(), form + size + shape); if (form === 'plana') assert.strictEqual(w.terr[0], SS.T.VOID); }
-    for (const form of ['esfera', 'plana']) for (const size of ['pequeno', 'grande']) { const s = make('pl' + size, 0, { form, size }); for (let k = 0; k < 5; k++) { run(s, 40); check(s); } const b = SS.Sim.load(s.serialize()); assert.strictEqual(b.w.form, form); run(b, 5); check(b); for (const id of Object.keys(SS.DIS_NAME)) { b.risks(); b.power(id, 2, 2); b.power(id, b.S.cx + 4, b.S.cy); run(b, 1); check(b); } if (form === 'plana') assert.strictEqual(b.w.terr[0], SS.T.VOID); }
+    for (const form of ['esfera', 'plana']) for (const size of ['pequeno', 'grande']) { const s = make('pl' + size, 0, { form, size }); for (let k = 0; k < 5; k++) { run(s, 40); check(s); } const b = SS.Sim.load(s.serialize()); assert.strictEqual(b.w.form, form); run(b, 5); check(b); b.S.free = true; for (const id of Object.keys(SS.DIS_NAME)) { b.risks(); b.power(id, 2, 2); b.power(id, b.S.cx + 4, b.S.cy); run(b, 1); check(b); } if (form === 'plana') assert.strictEqual(b.w.terr[0], SS.T.VOID); }
   });
   test('no planeta esférico dá para atravessar a emenda do mapa, e as bordas combinam', () => {
     const w = SS.World.generate({ seed: 'volta', form: 'esfera' }); w.terr.fill(SS.T.GRASS); w.tree.fill(0); const p = w.path(2, 40, w.W - 3, 40); assert(p && p.length <= 6, 'caminho de ' + p?.length); w.form = 'regional'; w.wrap = false; assert(w.path(2, 40, w.W - 3, 40, { cap: 99999 }).length > 60);
     let seam = 0, mid = 0; for (let k = 0; k < 12; k++) { const g = SS.World.generate({ seed: 'em' + k, form: 'esfera' }); for (let y = 8; y < g.H - 8; y++) { const q = (a, b) => g.terr[y * g.W + a] <= 1 !== g.terr[y * g.W + b] <= 1; seam += q(0, g.W - 1); for (let x = 1; x < g.W; x++) mid += q(x, x - 1) / (g.W - 1); } } assert(seam < mid * 2.5 + 12, 'emenda ' + seam + ' vs ' + mid);
+  });
+  test('descobertas, eras, barcos, estradas e consertos gastam materiais', () => {
+    const s = make('custo', 0, {}, { auto: true }); run(s, 1); for (const id in SS.TECHS) assert(Object.keys(s.techMat(id)).length, id + ' é de graça');
+    s.S.research = 'ferramentas'; s.S.know = 999; s.S.stock.stone = 0; s.researchTick(); assert(s.S.techs.ferramentas == null, 'descobriu sem pedra'); s.S.stock.stone = 50; s.researchTick(); assert(s.S.techs.ferramentas != null); assert(s.S.stock.stone < 50);
+    run(s, 60); const b = s.active('house')[0]; b.hp = 40; for (const r in s.S.stock) s.S.stock[r] = 0; s.n.builder = 9; s.construct(); assert.strictEqual(b.hp, 40, 'consertou sem material');
+  });
+  test('nada é descoberto ou escolhido sem os pré-requisitos', () => {
+    for (let p = 0; p < 6; p++) { const s = make('req' + p, p); s.on((t, e) => { if (t === 'tech') for (const r of e.t.req || []) assert(s.S.techs[r] != null, e.t.id + ' sem ' + r); }); run(s, 160); }
+    const s = make('req', 0, {}, { auto: false }); s.S.era = 6; s.S.gov = 'anciaos'; s.S.vals.coop = 10; s.ask({ type: 'gov', era: 6 }); const o = s.decision().opts.find(o => o.gov === 'anarquia'); assert(o.lock); s.choose(o.i); assert(s.S.pending, 'aceitou opção travada');
+    s.S.stock.wood = 0; s.S.pending = { type: 'dil', id: 'redondo' }; assert(s.decision().opts[0].lock); for (const d of SS.DILEMMAS) { s.S.pending = { type: 'dil', id: d.id }; assert(s.decision().opts.some(o => !o.lock), d.id + ' sem saída'); }
+  });
+  test('água funda só com barcos', () => {
+    const s = make('mar', 0, { shape: 'continentes' }), w = s.w; s.S.boats = []; s.explore(); let deep = 0; for (let i = 0; i < w.n; i++) if (w.terr[i] === SS.T.DEEP) { assert(!s.reach[i]); assert.strictEqual(w.stepCost(i), -1); deep++; } assert(deep);
+    const a = s.reach.reduce((x, y) => x + y, 0); s.S.boats = [{ k: 3, m: s.S.month }]; s.explore(); assert(s.reach.reduce((x, y) => x + y, 0) > a); const i = w.sail.indexOf(1); assert(w.stepCost(i) > 0); assert.strictEqual(w.stepCost(i, true), -1, 'estrada no mar fundo');
+  });
+  test('o povo segue o recurso fácil sem abandonar os outros', () => {
+    const mk = (wood, stone) => { const s = make('facil', 0, { size: 'pequeno' }); s.w.tree.fill(0); for (let i = 0; i < s.w.n; i++) if (s.w.res[i] === 2) s.w.res[i] = 0; for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) { const i = s.w.i(s.S.cx + x, s.S.cy + y); if (s.w.terr[i] < 2 || s.w.bld[i]) continue; if (wood && x < 0) s.w.tree[i] = 3; if (stone && x > 3) { s.w.res[i] = 2; s.w.amt[i] = 200; } if (!wood && x === -7) s.w.tree[i] = 1; if (!stone && x === 7 && y % 3 === 0) { s.w.res[i] = 2; s.w.amt[i] = 60; } } for (let i = 0; i < 30; i++) s.addPerson(25); s.S.stock = { food: 900, wood: 10, stone: 10, metal: 0 }; s.S.trees0 = s.localTrees() || 1; s.surveySites(); s.assignJobs(); return s; };
+    const a = mk(1, 0), b = mk(0, 1); assert(a.pull.wood > b.pull.wood); assert(b.pull.stone > a.pull.stone); assert(a.n.lumber / (a.n.mason || 1) > b.n.lumber / (b.n.mason || 1)); assert(a.n.mason > 0 && b.n.lumber > 0, 'abandonou um recurso');
+  });
+  test('escolhas e modo de vida mudam os números do povo', () => {
+    const s = make('vida', 0, {}, { auto: false }), v = { ...s.S.vals }; s.S.pending = { type: 'dil', id: 'arvore' }; s.choose(0); assert(s.S.vals.eco > v.eco); assert(s.S.vlog.some(l => l.k === 'eco' && l.r)); s.S.auto = true; run(s, 120); assert(Object.keys(v).some(k => Math.abs(s.S.vals[k] - v[k]) > 5)); assert(s.whyVal.coop.length);
+  });
+  test('vários continentes e mapa gigante', () => {
+    for (const form of ['regional', 'esfera', 'plana']) for (let k = 0; k < 3; k++) { const w = SS.World.generate({ seed: 'cont' + k, shape: 'continentes', form, size: 'grande' }), seen = new Uint8Array(w.n); let big = 0; for (let i = 0; i < w.n; i++) if (!seen[i] && w.terr[i] > 1 && w.terr[i] < 10) { const q = [i]; seen[i] = 1; for (let h = 0; h < q.length; h++) { const c = q[h]; for (const [dx, dy] of SS.D4) if (w.inb(c % w.W + dx, (c / w.W | 0) + dy)) { const j = w.i(c % w.W + dx, (c / w.W | 0) + dy); if (!seen[j] && w.terr[j] > 1 && w.terr[j] !== 11) { seen[j] = 1; q.push(j); } } } if (q.length > 350) big++; } assert(big >= 2, form + k + ': ' + big + ' continentes'); }
+    const s = make('gig', 0, { size: 'gigante', shape: 'continentes' }); assert.strictEqual(s.w.W, 256); run(s, 60); check(s); const str = s.serialize(); assert(str.length < 4.2e6, 'save de ' + str.length); check(SS.Sim.load(str));
+  });
+  test('toda semente segue regras geográficas', () => {
+    const sig = new Set(); let shadow = 0, pairs = 0, oreM = 0, oreN = 0;
+    for (const form of ['regional', 'esfera', 'plana']) for (let k = 0; k < 8; k++) {
+      const o = { seed: 'geo' + k, form, size: 'grande', shape: ['continente', 'continentes', 'pangeia', 'costa'][k % 4] }, w = SS.World.generate(o), b = SS.World.generate(o); assert.deepStrictEqual(w.terr, b.terr); sig.add(form + w.terr.slice(3000, 9000).join(''));
+      // rios: seguindo a correnteza, todo rio chega ao mar
+      for (const r of w.riverTiles) { let c = r, n = 0; while (w.flowTo[c] >= 0 && n++ < w.n) c = w.flowTo[c]; assert(w.terr[c] <= 1, 'rio sem foz'); }
+      // clima: perto do equador é mais quente que nos polos
+      let hot = 0, hn = 0, cold = 0, cn = 0; for (let i = 0; i < w.n; i++) { if (w.terr[i] === 11) continue; const la = form === 'regional' ? (i / w.W | 0) / w.H : w.place(i % w.W, i / w.W | 0).lat; if (la > .8) { hot += w.temp[i]; hn++; } if (la < .2) { cold += w.temp[i]; cn++; } } assert(hot / hn > cold / cn + 60, form + ' sem clima');
+      let wat = 0, tot = 0; for (let i = 0; i < w.n; i++) if (w.terr[i] !== 11) { tot++; if (w.terr[i] <= 1) wat++; } assert(wat / tot > .3 && wat / tot < .68, form + ' água ' + wat / tot);
+      // mar fundo não encosta na terra firme
+      let bad = 0; for (let i = 0; i < w.n; i++) if (w.terr[i] === 0) for (const [a, c] of SS.D4) if (w.inb(i % w.W + a, (i / w.W | 0) + c)) { const t = w.terr[w.i(i % w.W + a, (i / w.W | 0) + c)]; if (t > 1 && t < 7) bad++; } assert(bad < w.W * .6, 'costa abrupta ' + bad);
+    }
+    assert.strictEqual(sig.size, 24, 'sementes repetiram mapas');
+  });
+  test('poderes e escolhas sem requisito só existem no Sandbox', () => {
+    const h = run(make('modo'), 20); const f = h.S.stock.food; assert.strictEqual(h.power('fartura', h.S.cx, h.S.cy), false); assert.strictEqual(h.S.stock.food, f); assert.strictEqual(h.visitNow('ovni'), false); assert.strictEqual(h.power('meteoro', h.S.cx, h.S.cy), false);
+    const s = make('modo', 0, {}, { auto: false, free: true }); s.S.era = 6; s.ask({ type: 'gov', era: 6 }); const o = s.decision().opts.find(o => o.note); assert(o && !o.lock); s.choose(o.i); assert.strictEqual(s.S.gov, o.gov); assert.strictEqual(s.power('fartura', s.S.cx, s.S.cy), true);
+  });
+  test('vulcões existem no mapa, e só eles entram em erupção', () => {
+    let v = 0; for (let k = 0; k < 10; k++) { const w = SS.World.generate({ seed: 'vu' + k }); v += w.volc.length; for (const i of w.volc) assert.strictEqual(w.terr[i], SS.T.PEAK); } assert(v > 6, 'só ' + v + ' vulcões');
+    const s = run(make('vu1'), 20); s.w.volc = []; s.geo = null; assert(!s.risks().some(r => r.id === 'vulcao')); assert.strictEqual(s.strike('vulcao', null, {}), false); let X, Y; for (let r = 4; r < 20 && !X; r++) { const i = s.w.i(s.S.cx + r, s.S.cy); if (s.w.terr[i] > 1 && s.w.terr[i] < 10 && !s.w.bld[i]) { X = s.S.cx + r; Y = s.S.cy; } } assert(s.strike('vulcao', { x: X, y: Y }, {})); assert(s.w.volc.includes(s.w.i(X, Y))); s.geo = null; assert(s.risks().some(r => r.id === 'vulcao')); const b = SS.Sim.load(s.serialize()); assert.deepStrictEqual(b.w.volc, s.w.volc);
+  });
+  test('sem ciência, um fenômeno vira mito e pode virar crença', () => {
+    const s = run(make('mito'), 12); s.S.auto = false; s.S.pending = null; delete s.S.techs.metodo; let k = 0; while (!s.S.pendMyth && k++ < 30) s.strike('terremoto', { x: s.S.cx, y: s.S.cy }, {}); assert(s.S.pendMyth); s.S.pending = { type: 'dil', id: 'mito_terremoto' }; const f = s.S.vals.faith; s.choose(0); assert(s.S.beliefs.terremoto); assert(s.S.vals.faith > f); assert(s.S.mods.some(m => m.n === SS.MYTHS.terremoto[0]));
+    s.S.pendMyth = null; s.S.beliefs = {}; s.S.techs.metodo = 1; for (let i = 0; i < 12; i++) s.strike('terremoto', { x: s.S.cx, y: s.S.cy }, {}); assert(!s.S.pendMyth, 'mito depois da ciência');
+  });
+  test('gênios impulsionam a própria área e deixam legado', () => {
+    for (const a of Object.keys(SS.AREAS)) { const s = run(make('ge' + a), 30), f = s.genius(false, a); assert(f); const q = Object.keys(SS.AREAS[a].now)[0]; assert(s.S.mods.some(m => m.fig === f.pid && m.mods[q] > 0)); s.farewell(f); assert(s.S.mods.some(m => m.n === 'Legado de ' + f.n)); assert(!s.S.mods.some(m => m.fig === f.pid)); check(s); } const s = run(make('poli'), 40); assert.strictEqual(s.genius(true).areas.length, 3);
+  });
+  test('figuras só surgem quando a sociedade caminha para elas', () => {
+    const s = run(make('fig'), 40); s.S.era = 7; Object.assign(s.S.vals, { liberty: 80, milit: 15, coop: 70 }); for (const k in s.S.ills) s.S.ills[k] = 10; s.S.happy = 80; let w = s.figWeights(); assert(!w.odio && !w.ferro && !w.conquistador, JSON.stringify(w)); Object.assign(s.S.vals, { liberty: 25, milit: 75 }); s.S.ills.intol = 70; s.S.happy = 35; s.S.stab = 35; w = s.figWeights(); assert(w.odio > 1 && w.conquistador > 1 && !w.pacifista);
+    for (const id of Object.keys(SS.FIG)) for (const i of [0, 1, 2]) { const q = run(make('fg', 0, { size: 'pequeno' }), 25); q.S.auto = false; q.S.era = Math.max(q.S.era, SS.FIG[id].min); q.S.pending = { type: 'fig', id, n: 'Ana', pid: q.S.people[3].id }; const d = q.decision(); if (d.opts[i].lock) continue; q.choose(i); assert(!q.S.pending); q.S.auto = true; run(q, 4); check(q); }
+  });
+  test('o rumo do contato depende da reação e da pontuação', () => {
+    const tally = (good, react) => { const o = {}; for (let k = 0; k < 60; k++) { const s = make('al' + k, 0, { size: 'pequeno' }); run(s, 1); if (good) { s.S.happy = s.S.stab = s.S.health = 90; for (const i in s.S.ills) s.S.ills[i] = 5; } else { s.S.happy = s.S.stab = s.S.health = 22; for (const i in s.S.ills) s.S.ills[i] = 60; } s.S.auto = false; s.S.pending = { type: 'alien' }; const q = s.decision().opts.find(x => x.react === react); s.choose(q.i); o[s.S.visit.rel] = (o[s.S.visit.rel] || 0) + 1; check(s); } return o; };
+    const a = tally(true, 'acolher'), b = tally(false, 'acolher'), c = tally(true, 'atacar'), d = tally(false, 'adorar'); assert((a.simbiose || 0) > (b.simbiose || 0) * 3 + 10, JSON.stringify([a, b])); assert((b.parasita || 0) > (a.parasita || 0)); assert((c.vitoria || 0) + (c.derrota || 0) > 30); assert(d.deuses > 15);
+    let v = 0; for (let k = 0; k < 20; k++) if (run(make('raro' + k, 0, { size: 'pequeno' }), 250).S.visit) v++; assert(v <= 6, 'visitas demais: ' + v);
   });
   console.log(`\n${n} testes passaram.`);
 }
