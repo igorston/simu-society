@@ -72,7 +72,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (kind === 'terr') { w.setTerr(q, v); if (v === T.TUNDRA) w.temp[q] = Math.min(w.temp[q], 40); } else if (kind === 'tree') { if (land && !w.res[q] && Math.random() < .85) w.tree[q] = 2 + (Math.random() * 2 | 0); } else if (kind === 'clear') { w.tree[q] = 0; w.res[q] = 0; } else if (w.terr[q] > T.SHALLOW && w.terr[q] < T.PEAK && (r === 0 || Math.random() < .25)) { w.res[q] = v; w.amt[q] = 170; w.tree[q] = 0; }
     }
   }
-  function startGame() { const s = G.setup, w = G.world; clearTimeout(genT); if (s.edited) w.sortWater(true); rd.sel = null; G.last = { map: w.serialize(), s }; // A semente define o mapa. A história tem um sorteio próprio, e no modo História o povo nasce com pequenas diferenças.
+  function startGame() { const s = G.setup, w = G.world; clearTimeout(genT); if (s.edited) w.sortWater(true); if (s.edited || !w.herds) w.spawnHerds(s.opts.seed); rd.sel = null; G.last = { map: w.serialize(), s }; // A semente define o mapa. A história tem um sorteio próprio, e no modo História o povo nasce com pequenas diferenças.
     const vary = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, s.free ? v : clamp(Math.round(v + (Math.random() - .5) * 10), 0, 100)]));
     const sim = new Sim(w, { name: s.name.trim() || 'Povo sem nome', free: s.free, seed: s.opts.seed + s.name + Math.random(), site: s.site, vals: vary(s.vals), tend: vary(s.tend), pop: s.pop, auto: s.auto, disasters: s.opts.disasters, worldOpts: { ...s.opts } }); SS.Planet.populate(sim, s.povos ?? undefined); play(sim); save(); }
 
@@ -141,7 +141,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       case 'back': if (s.step) { s.step--; s.brush = null; drawSetup(); } else title(); break; case 'next': if (s.step === 2) startGame(); else { s.step++; s.brush = null; drawSetup(); } break;
       case 'best': { const p = G.world.bestSite(new SS.Rng(Math.random() * 1e9)); if (p) { s.site = p; if (rd.orbit || rd.cam.z > 1 || G.world.wrap) rd.focus(p.x, p.y); } else toast('bad', '', 'Não há terra firme suficiente neste mapa.'); drawSetup(); break; }
       case 'home': if (rd.sel) rd.sel.follow = false; if (rd.orbit) rd.leaveOrbit(); else rd.focus(G.sim.S.cx, G.sim.S.cy); break; case 'space': toggleOrbit(); break; case 'save': save(true); break; case 'export': download(`${slug(G.sim.S.name)}-${slug(G.sim.date)}.json`, G.sim.serialize()); break;
-      case 'quit': save(); title(); break; case 'px': openPanel(G.panel); break; case 'ix': rd.sel = null; drawInspect(); break; case 'follow': rd.sel.follow = !rd.sel.follow; drawInspect(); break; case 'unaim': unaim(); break; case 'reform': G.sim.reform(); break;
+      case 'quit': save(); title(); break; case 'px': openPanel(G.panel); break; case 'ix': rd.sel = null; drawInspect(); break; case 'follow': rd.sel.follow = !rd.sel.follow; drawInspect(); break; case 'unaim': unaim(); break; case 'reform': G.sim.reform(); break; case 'council': G.sim.council(); break;
       case 'close': closeModal(); break; case 'yes': { const f = confirmYes; closeModal(); f?.(); break; } case 'no': closeModal(); break;
       case 'again': { const l = G.last; const fr = G.sim.S.free; if (!l) { const o = G.sim.S.worldOpts; setup(fr); G.setup.opts = { ...SS.WORLD_DEFAULTS, ...o }; setWorld(World.generate(G.setup.opts)); } else { setup(fr); G.setup = { ...l.s, step: 1, site: null, brush: null }; setWorld(World.deserialize(l.map)); } fit(); drawSetup(); break; }
     }
@@ -186,7 +186,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(.25, (now - last) / 1000); last = now; const sim = G.sim, busy = !$('#modal').hidden; let sp = busy ? 0 : G.speed;
-    if (sim && sp) { G.acc += dt * sp * 2; const t0 = performance.now(); while (G.acc >= 1) { G.acc--; if (!(sim.planet || sim).tick()) { G.acc = 0; break; } if (performance.now() - t0 > 9) { G.acc = Math.min(G.acc, 2); break; } } }
+    if (sim && sp) { G.acc += dt * sp * 2; const t0 = performance.now(); while (G.acc >= 1) { G.acc--; if (!(sim.planet || sim).tick()) { G.acc = 0; break; } if (performance.now() - t0 > 9) { G.acc = Math.min(G.acc, 2); break; } } } rd.weekFrac = Math.min(1, G.acc);
     const pan = 420 * dt / Math.max(1, rd.cam.z) * rd.dpr; if (keys.size) { rd.goto = null; if (rd.sel) rd.sel.follow = false; } for (const k of keys) { if (k === 'a' || k === 'arrowleft') rd.cam.x -= pan; if (k === 'd' || k === 'arrowright') rd.cam.x += pan; if (k === 'w' || k === 'arrowup') rd.cam.y -= pan; if (k === 's' || k === 'arrowdown') rd.cam.y += pan; } if (keys.size) rd.clampCam();
     let ui = null; if (G.mode === 'setup') { const s = G.setup; ui = { hover: G.hover }; if (painting()) { ui.brush = s.size || .1; ui.brush = s.size; if (!s.size) ui.tile = 1; ui.color = BR[s.brush][3] + '88'; } if (s.step === 2) { ui.tile = 2; ui.ok = !!(G.hover && G.world.inb(G.hover.x, G.hover.y) && G.world.buildable(G.world.i(G.hover.x, G.hover.y))); } if (s.site && s.step === 2) ui.site = s.site; } else if (G.aim) ui = { hover: G.hover, tile: 1 };
     rd.frame(dt, sp, ui);

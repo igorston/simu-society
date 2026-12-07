@@ -97,14 +97,14 @@ details > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 @media (min-width: 821px) { #top .spd { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); } #top { justify-content: flex-start; } #chron { width: min(400px, calc(50vw - 170px)); } }
 @media (max-width: 820px) {
   body { font-size: 19px; } .idc .emb { display: none; } #top { left: 4px; right: 4px; top: 4px; gap: 2px; } .resb > button, .resb > div { padding: 3px 6px; min-height: 36px; } .resb small { display: none; }
-  #tools { top: auto; bottom: 8px; right: 50%; transform: translateX(50%); flex-direction: row; gap: 2px; } #tools .btn { width: 33px; height: 44px; } #tools .btn .ic { width: 24px; height: 24px; } #tools .btn span { display: none; }
+  #tools { top: auto; bottom: 8px; right: 50%; transform: translateX(50%); flex-direction: row; gap: 1px; } #tools .btn { width: min(33px, calc((100vw - 14px) / 13 - 1px)); height: 44px; } #tools .btn .ic { width: 24px; height: 24px; } #tools .btn span { display: none; }
   #mini { display: none; } #chron { bottom: 68px; width: calc(100vw - 32px); left: 10px; } #chron div:nth-last-child(n+3) { display: none; }
   #panel { right: 4px; left: 4px; width: auto; top: auto; bottom: 66px; max-height: 56vh; } #inspect { top: auto; bottom: 66px; left: 4px; } #toasts { top: 190px; }
   #setup { left: 4px; right: 4px; width: auto; top: 42vh; bottom: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast, .dlg { animation: none; } .opt:hover { transform: none; } }
 @media (min-width: 821px) and (max-width: 1400px) { .resb small { display: none; } }
-@media (min-width: 821px) and (max-height: 800px) { #tools { gap: 1px; top: 92px; } #tools .btn { width: 40px; height: 38px; min-height: 0; } #tools .btn .ic { width: 26px; height: 26px; } }
+@media (min-width: 821px) and (max-height: 960px) { #tools { gap: 1px; top: 92px; } #tools .btn { width: 40px; height: 38px; min-height: 0; } #tools .btn .ic { width: 26px; height: 26px; } }
 .stat.val summary { grid-template-columns: 150px 1fr 32px 40px; } .stat.val summary small { text-align: right; font-size: 17px; } .stat.val > * + * { margin-top: 6px; } .stat.val .kv { padding: 2px 4px 6px 12px; }
 .toast .see { pointer-events: auto; display: block; margin-top: 7px; background: rgba(255, 243, 216, .16); color: inherit; border: 2px solid rgba(255, 243, 216, .7); padding: 2px 10px; font-size: 18px; } .toast .see:hover { background: rgba(255, 243, 216, .34); }
 .toast.mini { padding: 4px 8px 4px 14px; border-width: 2px; box-shadow: 0 0 0 3px var(--ink); display: flex; gap: 12px; align-items: center; opacity: .94; } .toast.mini .see { margin: 0; }

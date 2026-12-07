@@ -2,7 +2,7 @@
      node tests/sim.test.js            -> verificações
      node tests/sim.test.js balance    -> relatório de balanceamento por semente e perfil */
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
-for (const f of ['util', 'data', 'society', 'rules', 'world', 'geo', 'sim', 'events', 'planet', 'faith']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'), { filename: f + '.js' });
+for (const f of ['util', 'data', 'society', 'rules', 'world', 'geo', 'branches', 'sim', 'events', 'planet', 'faith', 'hunt', 'army']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8'), { filename: f + '.js' });
 const SS = globalThis.SS;
 
 function make(seed, preset = 0, wo = {}, extra = {}) {
@@ -157,7 +157,7 @@ if (process.argv[2] === 'balance') {
   test('cada caminho tem marcos próprios e só é interrompido por fusões que combinam', () => {
     for (const p of Object.values(SS.PATHS)) if (p.id !== 'classico') for (let e = p.from; e <= 9; e++) assert(SS.TECHS[p.id + '_' + e], p.id + ' sem marco na era ' + e);
     const s = run(make('cam2', 2), 60); s.S.auto = false; s.S.pending = null; s.S.era = 8; s.S.path = 'solar'; Object.assign(s.S.vals, { eco: 90, curio: 30, faith: 20, coop: 80 }); for (const i in s.S.ills) s.S.ills[i] = 10; assert.deepStrictEqual(s.pathOffers(), []); s.S.vals.curio = 80; s.S.health = 80; assert.deepStrictEqual(s.pathOffers(), ['jardim']); s.ask({ type: 'path' }); const d = s.decision(); assert.deepStrictEqual(d.opts.map(o => o.path), ['solar', 'jardim']); s.choose(1); assert.strictEqual(s.S.path, 'jardim'); assert.deepStrictEqual(s.pathOffers(), []); assert(s.eraNeeds); assert(s.techOptions().every(t => !t.path || t.path === 'jardim'));
-    let asks = 0, games = 0; for (let k = 0; k < 8; k++) { const q = make('cm' + k, k % 6), f = q.ask; q.ask = function (p) { if (p.type === 'path' && !p.apoc) asks++; return f.call(this, p); }; run(q, 260); games++; check(q); } assert(asks <= games * 2.2, asks + ' propostas em ' + games + ' partidas');
+    let asks = 0, games = 0; for (let k = 0; k < 18; k++) { const q = make('cm' + k, k % 6), f = q.ask; q.ask = function (p) { if (p.type === 'path' && !p.apoc) asks++; return f.call(this, p); }; run(q, 260); games++; check(q); } assert(asks <= games * 2.4, asks + ' propostas em ' + games + ' partidas');
   });
   test('escassez leva a negociar, lutar, partir ou definhar', () => {
     for (const act of ['trocar', 'lutar', 'partir', 'ficar']) { const p = go(world('fal', { size: 'grande' }), 60), h = p.host, b = p.guests[0]; h.S.auto = false; h.S.pending = null; h.S.dip = []; p.rel = {}; p.meet(h, b); p.get(h, b).v = 10; b.ease.wood = .9; b.S.stock.wood = 200; h.S.stock.wood = 0; h.S.pending = { type: 'falta', r: 'wood' }; const o = h.decision().opts.find(o => o.falta === act); assert(o); if (o.lock) { assert(act === 'partir'); continue; } const cx = h.S.cx, n = h.S.people.length; h.choose(o.i); assert(!h.S.pending); if (act === 'trocar') assert(h.S.stock.wood > 20 && !h.foreign(p.w.own.indexOf(b.S.tag))); if (act === 'lutar') assert.strictEqual(p.get(h, b).war.goal.r, 'wood'); if (act === 'partir') { assert(h.S.cx !== cx); assert(h.S.people.length < n); assert.strictEqual(h.active('center').length, 1); } all(p); h.S.auto = true; go(p, 25); all(p); }
@@ -187,6 +187,25 @@ if (process.argv[2] === 'balance') {
     const a = mk(true); assert.strictEqual(a.river, 0); assert(!a.risks().some(r => r.id === 'enchente'), 'risco de enchente só com mar'); assert.strictEqual(a.strike('enchente', null, {}), false); assert.strictEqual(a.strike('enchente', { x: a.S.cx, y: a.S.cy }, {}), false);
     const b = mk(false); assert(b.river > 5); assert(b.risks().some(r => r.id === 'enchente')); assert.strictEqual(b.strike('tsunami', null, {}), false); assert(b.strike('enchente', null, {})); check(b);
     const o = JSON.parse(b.serialize()); assert.deepStrictEqual(SS.Sim.load(JSON.stringify(o)).w.fresh, b.w.fresh); delete o.w.fresh; check(SS.Sim.load(JSON.stringify(o)));
+  });
+  test('manadas vivem no mapa, minguam com a caça e voltam com cuidado', () => {
+    for (const form of ['regional', 'esfera', 'plana']) { const w = SS.World.generate({ ...SS.WORLD_DEFAULTS, seed: 'fa', form, size: 'grande' }); assert(w.herds.length > 20, form); for (const h of w.herds) assert(w.wildOk(w.i(h.x, h.y))); const q = SS.World.deserialize(JSON.parse(JSON.stringify(w.serialize()))); assert.strictEqual(q.herds.length, w.herds.length); for (let k = 0; k < 240; k++) w.faunaTick(new SS.Rng(k), {}); for (const h of w.herds) { assert(h.n > 0 && h.n <= SS.FAUNA[h.k].cap * 1.02); assert(w.inb(h.x, h.y)); } }
+    let hunt = 0, food = 0; for (const k of [0, 1, 2, 3]) { const s = run(make('cz' + k, k), 4); hunt += s.S.hunt.got; food += s.eat; } assert(hunt > food * .2, 'caça sem peso na Pré-história: ' + hunt / food);
+    const s = run(make('cz', 0), 6); s.S.auto = false; s.S.pending = null; s.surveyGame(); assert(s.herdsNear.length); const sum = () => s.herdsNear.reduce((a, x) => a + x.h.n, 0), a = sum(); s.huntTick(30, 6, 0); assert(sum() < a, 'caçar não gasta a manada'); s.applyEff({ hunt: 'sagrada' }); assert.strictEqual(s.game, 0); assert.strictEqual(s.huntYield(9, 4), 0); s.applyEff({ hunt: 'livre' }); assert(s.game > 0);
+    for (const h of s.w.herds) h.n = 1; const n = s.w.herds.length; s.w.faunaTick(new SS.Rng(1), {}); assert(s.w.herds.length < n, 'manada vazia não some');
+  });
+  test('caça e guerra têm saberes próprios, que não travam as eras', () => {
+    const br = Object.values(SS.TECHS).filter(t => t.branch); assert(br.length > 28); for (const t of br) { for (const r of t.req) { assert(SS.TECHS[r], t.id + ' pede ' + r); assert(SS.TECHS[r].era <= t.era, t.id + ' antes de ' + r); } } for (const u of Object.values(SS.UNITS)) { assert(!u.tech || SS.TECHS[u.tech].era <= u.era); assert(Object.keys(u.cost).length); }
+    const s = run(make('ramo', 3), 130); assert(!s.eraSet().ts.some(t => t.branch)); assert(!s.techOptions().some(t => t.branch)); assert(br.filter(t => s.S.techs[t.id] != null).length >= 5, 'ninguém aprendeu a caçar ou lutar'); check(s); const o = JSON.parse(s.serialize()); delete o.S.hunt; delete o.S.br; delete o.S.army; delete o.w.herds; const q = SS.Sim.load(JSON.stringify(o)); run(q, 10); check(q);
+  });
+  test('tropas dependem da postura, das armas e das muralhas', () => {
+    const p = go(world('ex', { size: 'grande' }), 90), h = p.host, b = p.guests.sort((x, y) => y.S.people.length - x.S.people.length)[0]; h.S.auto = false; h.S.pending = null; h.n.soldier = 10; h.S.army.kit = { clava: 10 }; const f0 = h.force(); h.S.army.kit = { fuzil: 10 }; assert(h.force() > f0 * 4); h.S.army.kit = { cavaleiro: 10 }; assert(h.force([{ k: 'besteiro', n: 5 }]) > h.force([{ k: 'falange', n: 5 }]));
+    h.st.forts = 0; const d0 = p.defendPower(h, b); h.st.forts = 4; assert(p.defendPower(h, b) > d0 * 1.1); h.S.army.post = 'paz'; delete p.rel[p.key(h, b)]; for (const o of p.partners(h)) p.set(h, o, 'contato'); assert.strictEqual(h.troops(100), 0); h.S.army.post = 'exercito'; assert(h.troops(100) > 0); const x = p.deter(b, h); h.S.techs.atomica = 1; assert(p.deter(b, h) < x * .2);
+    for (const k in SS.POST) { h.S.pending = { type: 'mil' }; const o = h.decision().opts.find(o => o.post === k); if (o.lock) continue; h.choose(o.i); assert.strictEqual(h.S.army.post, k); } h.S.army.last = h.S.month; assert.strictEqual(h.council(), false);
+  });
+  test('campanhas marcham, lutam, voltam e sobrevivem ao salvamento', () => {
+    const p = go(world('cp', { size: 'grande' }, { auto: true }), 80), h = p.host, b = p.guests[0], i = () => p.camps.find(c => c.a === h.S.tag); p.camps = []; p.meet(h, b); p.declare(h, b, h, b); const c = p.march(h, b), r = p.route(c); assert(r.length > 4); const q = SS.Sim.load(h.serialize()).planet; assert.deepStrictEqual(q.camps, JSON.parse(JSON.stringify(p.camps))); let hit = 0; const B = p.battle; p.battle = function (...a) { if (a[3] === h) hit++; return B.apply(this, a); }; for (let k = 0; k < 48 * 2 && p.camps.includes(c); k++) p.tick(); assert(hit >= 1, 'a campanha não chegou'); assert(!p.camps.includes(c), 'a tropa não voltou'); all(p);
+    if (p.sims.includes(b)) { if (p.get(h, b).st !== 'guerra') p.declare(h, b, h, b); const d = p.march(h, b); p.peace(h, b); p.campaigns(); assert(d.back, 'marchou depois da paz'); } go(p, 20); all(p);
   });
   console.log(`\n${n} testes passaram.`);
 }

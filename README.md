@@ -28,6 +28,9 @@ O jogo salva sozinho no navegador a cada cinco ciclos de estações. No menu dá
 - **Mundo**: cada semente gera um mundo único, sempre pelas mesmas regras geográficas. Placas tectônicas erguem cordilheiras e vulcões onde colidem; ventos levam chuva do mar e deixam desertos atrás das montanhas; rios descem até o mar e se juntam; metal aparece nas cordilheiras e carvão nas bacias antigas. Há mapa aberto, planeta esférico e Terra plana, de Pequeno a Gigante, com um ou vários continentes.
 - **Água**: rios e lagos são água doce, separada do mar. Enchente só vem de rio ou lago; do mar vêm o tsunami e, com o clima aquecido, o avanço da costa. A pé só se atravessa a rasa. A funda pede barcos, que gastam madeira, envelhecem e vão mais longe a cada era.
 - **Trabalho**: o povo pende para o recurso farto e próximo que combina com seus traços, sem abandonar os outros. Buscar longe rende menos.
+- **Caça**: manadas de oito espécies vivem no mapa, migram com as estações, fogem das cidades e são as mesmas para todos os povos. Na Pré-história, a caça sustenta a aldeia; caçar demais esvazia a mata e empurra o povo para a lavoura. O povo pode impor limites ou tornar os bichos sagrados. Espécies podem sumir do mundo.
+- **Forças armadas**: o conselho de guerra decide a postura, de nenhum exército ao povo em armas. Tropas tiram braços do trabalho, comem mais e precisam de armas, que gastam material. São vinte tipos, de guerreiros de clava a plataformas orbitais, com vantagens entre infantaria, cavalaria, atiradores e cerco. Em guerra, as campanhas marcham pelo mapa, lutam e voltam. Muralhas ajudam quem defende, e quem parece forte é menos atacado.
+- **Saberes de prática**: caça e guerra evoluem com quem caça e treina, fora das escolas, e não travam a virada de era.
 - **Custos**: descobertas, viradas de era, prédios, estradas, pontes, barcos e consertos gastam material.
 - **Números do povo**: oito valores e seis mazelas mudam com escolhas, acontecimentos e modo de vida. O painel mostra os motivos.
 - **Tempo**: a história começa em 12.000 a.C. Um ciclo de quatro estações vale séculos no Neolítico e um ano na Era Digital.
@@ -53,10 +56,13 @@ JavaScript puro, sem dependências nem build. Arte e música são geradas por c�
 | `js/rules.js` | Pré-requisitos, custos, barcos e o que muda o caráter de um povo |
 | `js/geo.js` | Geração geográfica do mundo |
 | `js/world.js` | Camadas do mapa, edição e caminhos |
+| `js/branches.js` | Dados de caça e guerra: saberes, fauna, tropas, posturas e dilemas |
 | `js/sim.js` | Simulação: economia, população, ambiente, desastres e política. Não depende do navegador. |
 | `js/events.js` | Mitos, gênios, figuras e visitantes |
-| `js/planet.js` | Vários povos no mesmo mundo: território, relações, guerras e vulcões distantes |
+| `js/planet.js` | Vários povos no mesmo mundo: território, relações, diplomacia e vulcões distantes |
 | `js/faith.js` | Religião: deuses, devoção, Estado laico e fé entre os povos |
+| `js/hunt.js` | Manadas do mundo, caçadas e saberes de prática |
+| `js/army.js` | Tropas, armas, conselho de guerra, batalhas e campanhas |
 | `js/sprites.js` | Pixel art procedural |
 | `js/render.js` | Desenho do mapa, pessoas, clima e efeitos |
 | `js/orbit.js` | Vista do espaço: globo e disco |

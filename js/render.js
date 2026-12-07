@@ -26,6 +26,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   const PROAD = { relogio: 4, vapor: 4, diesel: 2, atomo: 5, cyber: 6, solar: 7, bio: 8, arcano: 9, apoc: 10 }, LINED = new Set([3, 5, 6, 9]);
   const roadStyle = S => S.path !== 'classico' && S.era >= PATHS[S.path].from ? PROAD[PATHS[S.path].look || S.path] : S.era >= 9 ? 3 : S.era >= 7 ? 2 : S.era >= 3 ? 1 : 0;
 
+  const KIND = { cervo: 'deer', lebre: 'rabbit', javali: 'boar', camelo: 'camel' };
   class Renderer {
     constructor(canvas) {
       this.cv = canvas; this.cx = canvas.getContext('2d'); this.buf = document.createElement('canvas'); this.b = this.buf.getContext('2d');
@@ -158,16 +159,35 @@ var SS = globalThis.SS || (globalThis.SS = {});
     }
 
     /* ---------- vida no mapa ---------- */
-    spawnAnimals() {
-      const w = this.w; this.animals = []; const n = Math.round(w.n / 300);
-      for (let k = 0, t = 0; k < n && t < n * 20; t++) { const i = Math.floor(Math.random() * w.n), tr = w.terr[i]; if (tr < T.SAND || tr > T.HILL || w.bld[i]) continue; const tp = w.temp[i], kind = tp < 45 ? 'penguin' : tr === T.SAND && tp > 150 ? 'camel' : tr === T.SWAMP ? 'boar' : ['deer', 'rabbit', 'sheep', 'rabbit', 'boar'][Math.floor(Math.random() * 5)]; this.animals.push({ kind, x: (i % w.W) * TS + 8, y: (i / w.W | 0) * TS + 8, tx: 0, ty: 0, wait: Math.random() * 6, dir: 1 }); k++; }
+    spawnAnimals() { this.animals = []; this.packs = new Map(); this.nextPack = 0; }
+    // Os bichos na tela são as manadas do mundo: quanto mais cheia, mais animais. Só existem perto da câmera.
+    syncHerds() {
+      const { w, cam } = this, vx = this.cv.width / cam.z / 2 + 140, vy = this.cv.height / cam.z / 2 + 140, on = new Set(); if (!this.orbit && cam.z >= 1) for (const h of w.herds || []) {
+        const X = h.x * TS + 8, Y = h.y * TS + 8; if (Math.abs(this.near(X) - cam.x) > vx || Math.abs(Y - cam.y) > vy) continue; on.add(h); const F = SS.FAUNA[h.k], want = 1 + Math.round(h.n / F.cap * (h.k === 'mamute' ? 4 : 6)); let l = this.packs.get(h); if (!l) this.packs.set(h, l = []); while (l.length > want) l.pop();
+        for (let t = 0; l.length < want && t < 12; t++) { const x = X + (Math.random() - .5) * 90, y = Y + (Math.random() - .5) * 70; if (this.wildAt(x, y)) l.push({ kind: KIND[h.k] || h.k, h, x, y, tx: x, ty: y, wait: Math.random() * 5, dir: Math.random() < .5 ? 1 : -1 }); }
+      }
+      for (const h of this.packs.keys()) if (!on.has(h)) this.packs.delete(h); this.animals = [...this.packs.values()].flat();
     }
-    updateAnimals(dt) {
-      const w = this.w;
-      for (const a of this.animals) {
-        if (a.wait > 0) { a.wait -= dt; if (a.wait <= 0) { a.tx = a.x + (Math.random() - .5) * 70; a.ty = a.y + (Math.random() - .5) * 60; } continue; }
-        const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy); if (d < 2) { a.wait = 1 + Math.random() * 7; continue; }
-        const nx = a.x + dx / d * 14 * dt, ny = a.y + dy / d * 14 * dt, i = w.i(clamp(nx >> 4, 0, w.W - 1), clamp(ny >> 4, 0, w.H - 1)); if (w.bld[i] || w.terr[i] < T.SAND || w.terr[i] > T.HILL) { a.wait = .5; continue; } a.x = nx; a.y = ny; a.dir = dx > 0 ? -1 : 1;
+    wildAt(x, y) { const w = this.w, X = Math.floor(x / TS), Y = Math.floor(y / TS); return w.inb(X, Y) && w.wildOk(w.i(X, Y)); }
+    updateAnimals(dt, still) {
+      if ((this.nextPack -= dt) <= 0) { this.nextPack = .6; this.syncHerds(); }
+      if (!still) for (const a of this.animals) {
+        if (a.wait > 0) { a.wait -= dt; if (a.wait <= 0) { a.tx = this.near(a.h.x * TS + 8) + (Math.random() - .5) * 84; a.ty = a.h.y * TS + 8 + (Math.random() - .5) * 64; a.x = this.near(a.x); } continue; }
+        const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy); if (d < 2) { a.wait = 1 + Math.random() * 6; continue; } const v = (d > 90 ? 34 : a.kind === 'mamute' ? 9 : 14) * dt, nx = a.x + dx / d * v, ny = a.y + dy / d * v; a.dir = dx > 0 ? -1 : 1;
+        if (!this.wildAt(nx, ny)) { if (this.wildAt(a.x, a.y)) { a.wait = .5; continue; } } a.x = nx; a.y = ny;
+      }
+    }
+    /* ---------- campanhas militares ---------- */
+    // Posição da coluna ao longo da rota. back = distância, em tiles, atrás de quem vai na frente.
+    campAt(c, back) { const pl = this.sim.planet, p = pl.route(c); if (!p || p.length < 2) return null; let k = clamp((pl.host.S.week + (this.weekFrac || 0) - c.w) / c.d, 0, 1); if (c.back) k = 1 - k; const n = p.length - 1, q = clamp(k * n + (c.back ? back : -back), 0, n), i = Math.min(n - 1, Math.floor(q)), f = q - i, w = this.w, ax = p[i] % w.W * TS + 8; let bx = p[i + 1] % w.W * TS + 8; if (w.wrap && Math.abs(bx - ax) > w.W * TS / 2) bx += bx < ax ? w.W * TS : -w.W * TS; const ay = (p[i] / w.W | 0) * TS + 8, by = (p[i + 1] / w.W | 0) * TS + 8; return { x: ax + (bx - ax) * f, y: ay + (by - ay) * f, dx: (bx - ax) * (c.back ? -1 : 1), dy: (by - ay) * (c.back ? -1 : 1), t: p[i] }; }
+    drawCamps(add, img, shadow) {
+      const pl = this.sim?.planet, w = this.w, t = this.t; if (!pl) return; for (const c of pl.camps) {
+        const s = pl.byTag(c.a), hd = s && this.campAt(c, 0); if (!hd) continue; if (Math.abs(this.near(hd.x) - this.cam.x) > this.cv.width / this.cam.z / 2 + 220 || Math.abs(hd.y - this.cam.y) > this.cv.height / this.cam.z / 2 + 220) continue;
+        const u = SS.UNITS[c.k] || SS.UNITS.clava, gc = s.S.color, n = clamp(Math.round(2 + c.men * .9), 3, 12); let boat = -9;
+        for (let i = 0; i < n; i++) { const back = Math.floor(i / 2) * .8 + (i ? .9 : 0), p = this.campAt(c, back); if (!p) continue; const side = p.dx ? [0, i % 2 ? 4 : -3] : [i % 2 ? 5 : -5, 0], X = p.x + side[0], Y = p.y + side[1], flip = p.dx > 0;
+          if (w.terr[p.t] === T.DEEP) { if (back - boat < 2.2) continue; boat = back; add(p.x, p.y, () => img(this.flipIf(Sprites.boat(c.era < 3 ? 0 : c.era < 6 ? 3 : 6, gc), !flip), p.x - 14, p.y - 22 + Math.sin(t * 3 + i))); continue; }
+          if (i && i % 4 === 0 && (u.cls === 'cav' || u.cls === 'sie' || u.cls === 'air')) { const up = u.cls === 'air' ? 26 : 0; add(X, Y, () => { img(shadow, X - 10, Y - 4); img(this.flipIf(Sprites.engine(u.cls, c.era, gc), flip), X - 14, Y - 18 - up + (up ? Math.sin(t * 2 + i) * 2 : 0)); }); continue; }
+          add(X, Y, () => { img(shadow, X - 10, Y - 4); img(this.flipIf(Sprites.person({ sk: (c.a + i * 3) % 6, hr: (i * 5 + c.a) % 6, s: i % 3 === 0 ? 1 : 0, job: 'soldier', era: c.era, age: 'a', dir: p.dx ? 2 : p.dy > 0 ? 0 : 1, f: (t * 7 + i | 0) % 4, path: s.S.path }), p.dx > 0), X - 7, Y - 15); if (!i) { const b = this.b, bx = Math.round(this.near(X)) + 7 - this.ox, by = Math.round(Y) - 32 - this.oy, wv = Math.sin(t * 5) > 0 ? 1 : 0; b.fillStyle = SS_INK; b.fillRect(bx - 1, by - 1, 3, 30); b.fillRect(bx + 1, by - 1, 12, 10); b.fillStyle = '#d8b080'; b.fillRect(bx, by, 1, 28); b.fillStyle = gc; b.fillRect(bx + 1, by, 10, 7 + wv); b.fillStyle = '#fff8e0'; b.fillRect(bx + 4, by + 2, 4, 3); } }); }
       }
     }
     goal(p, a) {
@@ -226,6 +246,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
           case 'meteoro': add('meteor', .9); break; case 'vulcao': q(2.5); add('volcano', 9); break; case 'tempestade': add('tornado', 6); break;
           case 'enchente': case 'tsunami': case 'mar': add('flood', 7, { sea: d.id !== 'enchente' }); if (d.id === 'tsunami') q(1); this.rain = d.id === 'enchente' ? 9 : this.rain; break;
           case 'nuclear': q(2); add('flash', 1.2); this.burst(X, Y, 90, ['#b8f060', '#f0f0a0', '#808080'], 80); break;
+          case 'batalha': for (let k = 0; k < 10; k++) { const px = X + (Math.random() - .5) * 150, py = Y + 60 + (Math.random() - .5) * 80; this.part(px, py, { vy: -8, l: 2.5, type: 'mark', c: d.win ? '#78d060' : '#f0a838' }); this.part(px, py, { vy: -14, vx: 4, l: 2, c: '#a89c98', s: 3, type: 'smoke' }); } break;
           case 'ataque': case 'saque': for (let k = 0; k < 12; k++) this.part(X + (Math.random() - .5) * 240, Y + (Math.random() - .5) * 200, { vy: -8, l: 2.5, type: 'mark', c: d.win ? '#78d060' : '#e84838' }); break;
           case 'deserto': this.burst(X, Y, 60, ['#e8cc94', '#d0b07c'], 60); break; case 'praga': for (let k = 0; k < 50; k++) this.part(X + (Math.random() - .5) * 260, Y + (Math.random() - .5) * 200, { vx: 30 + Math.random() * 40, vy: Math.random() * 20 - 10, l: 3, c: '#5c6c30', s: 2 }); break;
         }
@@ -241,7 +262,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const { w, cam, sim } = this; if (!w) return; dt = Math.min(.1, dt); this.t += dt; const S = sim?.S, t = this.t;
       if (this.goto) { const k = 1 - Math.pow(.003, dt), gx = this.near(this.goto.x); cam.x += (gx - cam.x) * k; cam.y += (this.goto.y - cam.y) * k; if (Math.hypot(gx - cam.x, this.goto.y - cam.y) < 1.5) this.goto = null; this.clampCam(); }
       if (speed) this.hour = (this.hour + dt * .16) % 24; if (w.allDirty || w.dirty.size) this.farStale = true; this.flushDirty(); this.budget = 3;
-      let views = []; if (sim) { const seen = new Set(), rx = this.cv.width / cam.z / 2 + 52 * TS, ry = this.cv.height / cam.z / 2 + 52 * TS, far = this.orbit || cam.z < 1; views = far ? [] : this.sims.filter(s => Math.abs(this.near(s.S.cx * TS) - cam.x) < rx && Math.abs(s.S.cy * TS - cam.y) < ry); this.crowd = Math.max(26, Math.round((cam.z >= 3 ? 110 : cam.z >= 2 ? 150 : 170) / Math.max(1, views.length))); for (const s of views) this.as(s, () => { this.boats = s.vb ||= []; this.updateActors(dt, speed, seen); if (speed) this.updateBoats(dt); }); if (!far) this.cleanActors(seen, views); } if (speed || !sim) this.updateAnimals(dt);
+      let views = []; if (sim) { const seen = new Set(), rx = this.cv.width / cam.z / 2 + 52 * TS, ry = this.cv.height / cam.z / 2 + 52 * TS, far = this.orbit || cam.z < 1; views = far ? [] : this.sims.filter(s => Math.abs(this.near(s.S.cx * TS) - cam.x) < rx && Math.abs(s.S.cy * TS - cam.y) < ry); this.crowd = Math.max(26, Math.round((cam.z >= 3 ? 110 : cam.z >= 2 ? 150 : 170) / Math.max(1, views.length))); for (const s of views) this.as(s, () => { this.boats = s.vb ||= []; this.updateActors(dt, speed, seen); if (speed) this.updateBoats(dt); }); if (!far) this.cleanActors(seen, views); } this.updateAnimals(dt, sim && !speed);
       if (this.orbit) { for (const f of this.fx) f.t += dt; this.fx = this.fx.filter(f => f.t < f.l); this.parts = []; return this.frameOrbit(dt, speed || !sim); }
       this.localHour(); if (cam.z < .5) return this.frameFar(ui);
       const z = cam.z, pre = z <= 1, mini = z < 1, vw = Math.ceil(this.cv.width / z) + 2, vh = Math.ceil(this.cv.height / z) + 2, b = this.b; if (this.buf.width !== vw || this.buf.height !== vh) { this.buf.width = this.nc.width = vw; this.buf.height = this.nc.height = vh; }
@@ -270,7 +291,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       }
       const shadow = this.shadow();
       const addActor = (x, y, f) => { const ty = clamp(y >> 4, 0, w.H - 1); x = this.near(x); if (x > ox - 40 && x < ox + vw + 40 && ty >= ty0 && ty <= ty1) put(ty, { y, f }); };
-      if (!mini) for (const a of this.animals) addActor(a.x, a.y, () => { img(shadow, a.x - 9, a.y - 5); img(this.flipIf(Sprites.animal(a.kind, a.wait > 0 ? 0 : (t * 6 | 0) % 2), a.dir < 0), a.x - 9, a.y - 14); });
+      if (!mini) for (const a of this.animals) addActor(a.x, a.y, () => { img(shadow, a.x - 9, a.y - 5); const c = Sprites.animal(a.kind, a.wait > 0 ? 0 : (t * 6 | 0) % 2); img(this.flipIf(c, a.dir < 0), a.x - (c.width >> 1), a.y - c.height + 2); }); if (!mini) this.drawCamps(addActor, img, shadow);
       for (const a of this.actors.values()) if (!a.inside && views.includes(a.sm)) addActor(a.x, a.y, () => this.as(a.sm, () => this.drawActor(a, img, shadow, a.sm.S, a.sm.S.gov)));
       for (const i of w.volc) { if (w.terr[i] !== T.PEAK) continue; const vx = i % w.W * TS + 8, vy = (i / w.W | 0) * TS + 16, hot = this.fx.some(f => f.type === 'volcano' && Math.abs(f.x - vx) < 20); if (!pre || hot) addActor(vx, vy, () => img(Sprites.volcano(hot ? 1 : 0), vx - 30, vy - 44)); if (Math.random() < .035) this.part(vx, vy - 38, { vy: -9, vx: 5, l: 4, c: '#8c8490', s: 4, type: 'smoke' }); }
       // Árvores, recursos, prédios e gente, linha por linha, de trás para a frente
@@ -323,7 +344,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       img(shadow, a.x - 10, a.y - 4); img(this.flipIf(Sprites.person({ sk: p.sk, hr: p.hr, s: p.s, job: p.j, era: S.era, age, dir: a.dir, f: mv ? f : 0, path: this.path }), a.dir === 2 && a.flip), a.x - 7, a.y - 15 + bob);
       if (S.figures.length) { const fg = S.figures.find(q => q.pid === p.id); if (fg) img(Sprites.icon(fg.genius ? 'star' : SS.FIG[fg.id].icon), a.x - 6, a.y - 29 + Math.round(Math.sin(t * 3))); }
       if (a.act === 'chat' && !mv && (t * .6 + p.id * .7) % 5 < 1.6) { const b = this.b, X = Math.round(this.near(a.x) - this.ox) + 2, Y = Math.round(a.y - this.oy) - 25; b.fillStyle = SS_INK; b.fillRect(X - 1, Y, 13, 9); b.fillRect(X, Y - 1, 11, 11); b.fillStyle = '#fff'; b.fillRect(X, Y, 11, 9); b.fillRect(X + 1, Y + 9, 2, 2); const k = S.happy > 62 ? 'h' : S.happy > 40 ? 'd' : 's'; b.fillStyle = k === 'h' ? '#e85070' : '#6c6880'; if (k === 'h') { b.fillRect(X + 3, Y + 2, 2, 2); b.fillRect(X + 6, Y + 2, 2, 2); b.fillRect(X + 3, Y + 4, 5, 1); b.fillRect(X + 4, Y + 5, 3, 1); b.fillRect(X + 5, Y + 6, 1, 1); } else if (k === 'd') for (let i = 0; i < 3; i++) b.fillRect(X + 2 + i * 3, Y + 4, 1, 1); else { b.fillRect(X + 3, Y + 2, 1, 2); b.fillRect(X + 7, Y + 2, 1, 2); b.fillRect(X + 4, Y + 5, 3, 1); b.fillRect(X + 3, Y + 6, 1, 1); b.fillRect(X + 7, Y + 6, 1, 1); } }
-      if (a.act && !mv && a.act !== 'chat' && Math.random() < .02) this.part(a.x + 4, a.y - 5, { vx: 10 * Math.random(), vy: -16, g: 60, l: .6, c: { lumber: '#d8a468', mason: '#c0bccc', miner: '#f0a048', farm: '#8a5a3c', build: '#f8d870', forager: '#e84c5c' }[a.act] || '#fff', s: 2 });
+      if (a.act && !mv && a.act !== 'chat' && Math.random() < .02) this.part(a.x + 4, a.y - 5, { vx: 10 * Math.random(), vy: -16, g: 60, l: .6, c: { lumber: '#d8a468', mason: '#c0bccc', miner: '#f0a048', farm: '#8a5a3c', build: '#f8d870', forager: '#e84c5c', hunter: '#c8502c' }[a.act] || '#fff', s: 2 });
       if (S.eff.plague && (p.id * 13 % 10) < 4 && Math.random() < .015) this.part(a.x, a.y - 14, { vy: -7, l: 1.4, c: '#94c848', s: 2 });
     }
     drawFx(dt, b, img, ox, oy) {
@@ -393,7 +414,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     drawBorders(b, ox, oy, x0, x1, y0, y1, wx) { const w = this.w; if (this.sims.length < 2) return; for (let y = y0; y <= Math.min(y1, w.H - 2); y++) for (let x = x0; x <= x1; x++) { const i = y * w.W + wx(x), o = w.own[i]; if (!o || w.bld[i]) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (!w.inb(x + dx, y + dy)) continue; if (w.own[w.i(x + dx, y + dy)] === o) continue; const c = this.tagRGB(o); b.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},.8)`; const X = x * TS - ox, Y = y * TS - oy; if (dx) for (const k of [1, 9]) b.fillRect(X + (dx > 0 ? 13 : 1), Y + k, 2, 4); else for (const k of [1, 9]) b.fillRect(X + k, Y + (dy > 0 ? 13 : 1), 4, 2); } } }
     tileRGB(i) { const w = this.w; let c = PAL[w.terr[i]][w.temp[i] < 40 && w.form !== 'regional' ? 3 : 1][1]; if (w.tree[i]) c = [60, 130, 66]; if (w.road[i]) c = [222, 190, 140]; if (w.bld[i]) c = w.soft[i] ? [226, 190, 90] : this.tagRGB(w.own[i]); if (w.volc.length && w.terr[i] === T.PEAK && w.volc.includes(i)) c = [255, 96, 32]; if (this.sim?.fire.has(i)) c = [255, 160, 40]; const p = Math.min(.6, w.poll[i] / 90); return p ? [lerp(c[0], 100, p), lerp(c[1], 84, p), lerp(c[2], 70, p)] : c; }
     minimap(ctx, S) { // 1 pixel por tile
-      const w = this.w, im = ctx.createImageData(w.W, w.H), d = im.data; for (let i = 0; i < w.n; i++) { const c = this.tileRGB(i), o = i * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; } ctx.putImageData(im, 0, 0);
+      const w = this.w, im = ctx.createImageData(w.W, w.H), d = im.data, troops = () => { for (const c of this.sim?.planet?.camps || []) { const s = this.sim.planet.byTag(c.a), p = s && this.campAt(c, 0); if (p && (s === this.sim || c.t === this.sim.S.tag || this.sim.planet.known(this.sim, s))) { const x = Math.round(p.x / TS), y = Math.round(p.y / TS); ctx.fillStyle = '#2b1d33'; ctx.fillRect(x - 2, y - 2, 5, 5); ctx.fillStyle = s.S.color; ctx.fillRect(x - 1, y - 1, 3, 3); } } }; for (let i = 0; i < w.n; i++) { const c = this.tileRGB(i), o = i * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; } ctx.putImageData(im, 0, 0); troops();
       const vw = this.cv.width / this.cam.z / TS, vh = this.cv.height / this.cam.z / TS; if (this.orbit) return; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; for (const o of w.wrap ? [-w.W, 0, w.W] : [0]) ctx.strokeRect(Math.round(this.cam.x / TS - vw / 2) + o + .5, Math.round(this.cam.y / TS - vh / 2) + .5, Math.round(vw), Math.round(vh));
     }
   }

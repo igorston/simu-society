@@ -143,6 +143,24 @@ var SS = globalThis.SS || (globalThis.SS = {});
       else if (lv < 7) { const c = '#a09cac'; p.wall(0, -16, 32, 14, c, 'stone'); for (let i = 0; i < 8; i++) p.r(i * 4, -19, 3, 3, c); p.wall(9, -44, 14, 42, lt(c, .08), 'stone'); for (let i = 0; i < 4; i++) p.r(8 + i * 4.5, -48, 3, 4, c); p.win(14, -38, 4, 6); p.win(14, -26, 4, 5); p.door(12, -13, 8, 11, '#5c3c2c'); p.r(10, -22, 3, 7, g).r(19, -22, 3, 7, g); p.flag(16, -60, g, 13); }
       else { const c = lv < 9 ? '#7c8464' : '#9ca4c0'; p.wall(0, -18, 32, 16, c); p.r(0, -20, 32, 3, lt(c, .25)).r(3, -14, 26, 3, '#2c3440'); for (let i = 0; i < 5; i++) p.r(2 + i * 6, -7, 3, 5, i % 2 ? '#e8c040' : INK); p.r(15, -30, 2, 10, '#8c8c98').ell(16, -33, 8, 5, (u, v) => u + v < -.2 ? '#f0f0f4' : '#a8acb8'); p.r(25, -28, 3, 9, g); p.lights.push([4, -14, 4, 3], [14, -14, 4, 3], [24, -14, 4, 3]); if (lv === 9) p.ell(16, -33, 4, 4, lt(g, .5)); }
     },
+    lodge(p, lv, g) {
+      const c = lv < 4 ? '#a06c40' : '#8c5c3c', horn = (x, y) => p.r(x - 4, y - 3, 1, 4, '#f0e4c8').r(x + 4, y - 3, 1, 4, '#f0e4c8').r(x - 4, y, 9, 1, '#f0e4c8').r(x - 6, y - 4, 2, 1, '#f0e4c8').r(x + 5, y - 4, 2, 1, '#f0e4c8').r(x - 1, y, 3, 3, '#a87848');
+      if (lv < 2) { p.tri(12, -27, 11, 24, '#b88458'); p.tri(12, -14, 4, 11, '#3a2430', '#4a3038'); p.r(5, -8, 14, 2, g); p.r(23, -20, 1, 18, '#7c5434').r(31, -20, 1, 18, '#7c5434').r(22, -20, 10, 1, '#7c5434'); p.r(24, -18, 6, 10, '#d8a878').r(25, -17, 4, 8, '#c08c5c').r(24, -8, 2, 2, '#d8a878').r(28, -8, 2, 2, '#d8a878'); horn(12, -27); p.lights.push([10, -9, 4, 4]); }
+      else if (lv < 7) { p.wall(3, -17, 24, 15, c, 'plank'); p.roof(0, -32, 30, 16, mix(g, '#6c4c30', .6), 6, lv < 4 ? 'thatch' : undefined); p.door(11, -12, 7, 10, '#4c3024'); p.win(5, -12, 4, 4); p.win(21, -12, 4, 4); horn(14, -19); p.r(28, -14, 4, 11, '#d8a878').r(27, -15, 6, 1, '#7c5434'); }
+      else { p.wall(2, -18, 28, 16, '#8ca878'); p.r(0, -21, 32, 4, '#5c7c50').r(0, -21, 32, 1, '#a0c488'); p.r(4, -15, 9, 5, '#a8dce8').r(19, -15, 9, 5, '#a8dce8'); p.door(13, -12, 6, 10, '#4c6048'); p.r(24, -36, 2, 15, '#8c8c98').ell(25, -38, 4, 3, '#e8ecf0'); horn(10, -24); p.lights.push([5, -14, 7, 3], [20, -14, 7, 3]); }
+    },
+    camp(p, lv, g) {
+      const tent = (x, y, c) => { p.tri(x, y - 15, 9, 14, c); p.tri(x, y - 8, 3, 7, '#3a2430', '#4a3038'); }, dummy = x => p.r(x, -13, 2, 11, '#8a5c38').r(x - 3, -10, 8, 2, '#8a5c38').ell(x + 1, -15, 2.5, 2.5, '#e0c078');
+      if (lv < 4) { p.r(0, -24, 32, 22, '#c8a070').r(1, -23, 30, 1, '#dcb888'); tent(9, -12, lv < 2 ? '#b88458' : mix(g, '#f0e0c0', .45)); tent(23, -14, '#d8b080'); dummy(6); dummy(25); p.r(13, -10, 6, 1, '#7c5434'); for (const x of [13, 15, 17]) p.r(x, -17, 1, 14, '#a88458').d(x, -18, '#d8dce8'); p.flag(16, -42, g, 12); }
+      else if (lv < 7) { const c = lv < 6 ? '#b0a090' : '#a85c48'; p.wall(0, -20, 32, 18, c, lv < 6 ? 'stone' : 'brick'); p.roof(0, -29, 32, 10, '#54506c', 4); p.door(12, -14, 8, 12, '#4c3428'); for (const x of [3, 24]) p.win(x, -15, 4, 6); p.r(8, -18, 3, 9, g).r(21, -18, 3, 9, g); p.flag(16, -46, g, 13); p.r(2, -4, 8, 2, '#3c3844').r(1, -5, 4, 3, '#54505c').ell(8, -2, 2, 2, '#7c5434'); }
+      else { const c = lv < 9 ? '#788060' : '#98a0bc'; p.ell(16, -6, 16, 18, (u, v) => v > 0 ? null : u < -.4 ? lt(c, .3) : u > .5 ? dk(c, .25) : c); p.r(0, -7, 32, 5, dk(c, .2)).r(8, -15, 16, 13, '#2c3440'); p.r(10, -8, 12, 4, '#8c9470').r(13, -11, 6, 3, '#a0a884').r(18, -10, 8, 1, '#a0a884').r(10, -5, 12, 2, INK); p.r(27, -36, 1, 30, '#9098a8').d(27, -37, '#f04040'); p.flag(4, -32, g, 12); p.lights.push([9, -15, 14, 2], [27, -37, 1, 1]); }
+    },
+    fort(p, lv, g) {
+      if (lv < 2) { const c = '#a87444'; for (let i = 0; i < 8; i++) { const h = 17 + (i * 5 % 4); p.r(i * 4, -h, 3, h - 2, i % 2 ? c : dk(c, .15)).r(i * 4, -h, 1, h - 2, lt(c, .25)).d(i * 4 + 1, -h - 1, lt(c, .3)); } p.r(0, -12, 32, 2, dk(c, .4)).r(0, -6, 32, 2, dk(c, .4)); p.flag(16, -34, g, 10); }
+      else if (lv < 7) { const c = lv === 2 ? '#d0a070' : lv < 5 ? '#a8a4b0' : '#c0a890', t = lv === 2 ? 'spot' : 'stone'; p.wall(0, -20, 32, 18, c, t); for (let i = 0; i < 6; i++) p.r(i * 6, -23, 4, 3, c).r(i * 6, -23, 4, 1, lt(c, .35)); const h = lv < 4 ? 32 : 44; p.wall(10, -h, 12, h - 2, lt(c, .1), t); for (let i = 0; i < 3; i++) p.r(9 + i * 5, -h - 4, 3, 4, c); p.win(14, -h + 6, 3, 6); if (lv === 4) p.tri(16, -h - 14, 8, 11, g); if (lv > 4) p.r(1, -14, 8, 3, '#3c3844').r(23, -14, 8, 3, '#3c3844'); p.r(13, -15, 6, 8, g); p.flag(16, -h - (lv === 4 ? 24 : 16), g, 10); p.lights.push([14, -h + 6, 3, 5]); }
+      else if (lv < 9) { const c = '#98988c'; p.ell(16, -4, 16, 14, (u, v) => v > 0 ? null : v < -.6 ? lt(c, .3) : u > .4 ? dk(c, .2) : c); p.r(0, -5, 32, 3, dk(c, .25)).r(5, -10, 22, 2, '#24202c'); p.line(17, -17, 27, -31, '#4c5060', 3).line(12, -17, 20, -31, '#5c6070', 2); p.r(10, -20, 10, 5, '#6c7080'); p.r(2, -8, 2, 4, g).r(28, -8, 2, 4, g); if (lv === 8) p.lights.push([6, -10, 20, 1]); }
+      else { p.r(5, -6, 22, 4, '#c8ccdc').r(12, -26, 8, 21, '#dce0f0').r(18, -26, 2, 21, '#a0a4c0'); p.ell(16, -32, 9, 9, (u, v) => u * u + v * v > .62 ? lt(g, .4) : u + v < -.5 ? '#f0ffff' : '#90e0f4'); p.lights.push([8, -40, 16, 16], [13, -20, 6, 2]); }
+    },
     market(p, lv, g) {
       const aw = (x, y, w, c) => { for (let i = 0; i < w; i += 4) p.r(x + i, y, Math.min(4, w - i), 6, i / 4 % 2 ? '#fff4dc' : c).r(x + i, y + 5, Math.min(4, w - i), 2, i / 4 % 2 ? '#d8c8ac' : dk(c, .25)); p.r(x, y, w, 1, lt(c, .4)); };
       if (lv < 6) { for (const [x, y, c] of [[0, -32, g], [15, -26, '#e0a03c'], [2, -14, '#5c9c5c']]) { p.r(x + 1, y + 6, 1, 10, '#6b4430').r(x + 14, y + 6, 1, 10, '#6b4430').r(x + 2, y + 10, 12, 5, '#a87448').r(x + 2, y + 10, 12, 1, '#d4a470'); for (let k = 0; k < 4; k++) p.r(x + 3 + k * 3, y + 8, 2, 2, ['#e8503c', '#f0c040', '#78b848', '#c070c0'][k]); aw(x, y, 16, c); } p.r(22, -7, 6, 5, '#a87448').r(22, -7, 6, 1, '#e8503c'); p.lights.push([4, -24, 8, 2], [19, -18, 8, 2]); }
@@ -244,17 +262,22 @@ var SS = globalThis.SS || (globalThis.SS = {});
       p.r(4, y0, 7, 6, sk); p.r(4, y0 - 1, 7, 2, hr).r(3, y0, 1, 3, hr).r(11, y0, 1, 3, hr);
       if (o.dir === 1) p.r(4, y0, 7, 5, hr); else if (o.dir === 0) p.d(5, y0 + 3, INK).d(9, y0 + 3, INK).d(6, y0 + 4, mix(sk, '#f07070', .35)).d(8, y0 + 4, mix(sk, '#f07070', .35)); else p.d(5, y0 + 3, INK).r(8, y0, 3, 4, hr);
       if (o.s) p.r(3, y0 + 2, 1, 4, hr).r(11, y0 + 2, 1, 4, hr);
-      const hat = { farmer: '#f0d078', builder: o.era > 5 ? '#f8c83c' : null, miner: '#c8a03c', guard: o.era > 1 ? '#a8acc0' : null, engineer: '#f8e05c', doctor: '#ffffff', ranger: '#5c8c4c', priest: lt(jc, .3) }[o.job]; if (hat) { p.r(4, y0 - 2, 7, 2, hat); if (o.job === 'farmer' || o.job === 'ranger') p.r(2, y0, 11, 1, dk(hat, .15)); }
+      const hat = { farmer: '#f0d078', builder: o.era > 5 ? '#f8c83c' : null, miner: '#c8a03c', guard: o.era > 1 ? '#a8acc0' : null, soldier: o.era < 2 ? null : o.era === 2 ? '#d89848' : o.era < 5 ? '#b8bccc' : o.era < 7 ? '#3c3c5c' : '#5c6848', hunter: o.era > 3 ? '#7c5c38' : null, engineer: '#f8e05c', doctor: '#ffffff', ranger: '#5c8c4c', priest: lt(jc, .3) }[o.job]; if (hat) { p.r(4, y0 - 2, 7, 2, hat); if (o.job === 'farmer' || o.job === 'ranger') p.r(2, y0, 11, 1, dk(hat, .15)); }
       if (ps && !kid && !hat) { if ((ps === 'vapor' || ps === 'relogio') && o.hr % 2) p.r(3, y0 - 1, 9, 1, '#4c3028').r(5, y0 - 2, 5, 1, '#c88c3c').r(5, Math.max(0, y0 - 4), 5, 2, '#5c3c30'); else if (ps === 'arcano') p.r(4, y0 - 2, 7, 2, '#6c44b0').r(3, y0, 1, 5, '#6c44b0').r(11, y0, 1, 5, '#6c44b0'); else if (ps === 'apoc' && o.dir !== 1) p.r(4, y0 + 2, 7, 2, '#3c3430').r(5, y0 + 2, 2, 1, '#f0a848').r(8, y0 + 2, 2, 1, '#f0a848'); else if (ps === 'diesel') p.r(4, y0 - 2, 7, 2, '#44443c').r(3, y0, 4, 1, '#2c2c28'); } if (ps === 'cyber' && o.dir !== 1 && o.sk % 2) p.r(4, y0 + 2, o.dir ? 4 : 7, 2, '#40f0ff');
+      if (!kid && (o.job === 'soldier' || o.job === 'hunter')) { const hx = o.dir === 2 ? 3 : 12; if (o.era < 5) { p.r(hx, 1, 1, 13, '#8a5c38').d(hx, 0, o.era < 2 ? '#d8d4dc' : '#f0c060'); if (o.job === 'soldier' && o.era > 0 && o.dir !== 1) p.r(1, y0 + 7, 3, 4, jc).d(2, y0 + 8, '#f0d060'); } else p.r(hx, y0 + 3, 1, 8, '#34303c').r(hx, y0 + 8, 1, 3, '#7c5034'); }
       if (o.job === 'astro') p.r(3, y0 - 1, 9, 1, '#fff').r(3, y0, 1, 5, '#fff').r(11, y0, 1, 5, '#fff');
       return p.outline().c;
     });
   }
   function animal(kind, f) {
     return memo(`a${kind}${f}`, () => {
-      const p = new P(18, 16), a = f ? 1 : 0;
+      const big = kind === 'mamute', p = new P(big ? 30 : kind === 'bisao' ? 22 : 18, big ? 25 : 16), a = f ? 1 : 0;
       const quad = (c, w, h, x, y, leg) => { p.r(x + 1 + a, y + h, 1, leg, dk(c, .3)).r(x + w - 2 - a, y + h, 1, leg, dk(c, .3)).r(x + 3 - a, y + h, 1, leg, c).r(x + w - 4 + a, y + h, 1, leg, c); p.r(x, y, w, h, c).r(x, y, w, 1, lt(c, .3)).r(x, y + h - 1, w, 1, dk(c, .2)); };
       if (kind === 'deer') { quad('#b87c4c', 9, 4, 5, 7, 4); p.r(3, 3, 3, 5, '#b87c4c').r(2, 4, 2, 2, '#c89060').d(3, 4, INK).r(3, 1, 1, 2, '#e8d4ac').r(6, 1, 1, 2, '#e8d4ac').r(13, 7, 2, 2, '#fff').d(8, 8, '#f0d4ac').d(10, 8, '#f0d4ac'); }
+      else if (kind === 'rena') { quad('#8c7c74', 9, 4, 5, 7, 4); p.r(3, 4, 3, 5, '#d8d0c8').r(2, 5, 2, 2, '#b8aca4').d(3, 5, INK).r(3, 1, 1, 3, '#f0e4cc').r(1, 1, 2, 1, '#f0e4cc').r(6, 0, 1, 4, '#f0e4cc').r(7, 1, 2, 1, '#f0e4cc').r(13, 7, 2, 2, '#fff'); }
+      else if (kind === 'cabra') { quad('#d8d4d0', 8, 4, 5, 7, 4); p.r(3, 5, 3, 4, '#d8d4d0').d(3, 6, INK).r(4, 2, 1, 3, '#7c6c5c').r(5, 1, 2, 1, '#7c6c5c').r(7, 2, 1, 2, '#7c6c5c').r(3, 9, 1, 2, '#a8a098'); }
+      else if (kind === 'bisao') { const c = '#6c4834'; p.r(7 + a, 11, 2, 3, dk(c, .3)).r(16 - a, 11, 2, 3, dk(c, .3)).r(10, 11, 2, 3, c).r(13, 11, 2, 3, c); p.ell(9, 7, 6, 5.5, (u, v) => v < -.4 ? lt(c, .2) : c).r(10, 5, 9, 6, '#845c40').r(10, 5, 9, 1, lt(c, .3)); p.r(2, 7, 5, 5, dk(c, .25)).d(3, 8, '#fff').r(2, 5, 1, 2, '#f0e4cc').r(6, 5, 1, 2, '#f0e4cc').r(3, 12, 2, 1, dk(c, .4)); }
+      else if (kind === 'mamute') { const c = '#8a5438'; for (const x of [9 + a, 14 - a, 19 + a, 23 - a]) p.r(x, 17, 3, 6, dk(c, .3)).r(x, 22, 3, 1, '#d8c0a0'); p.ell(17, 12, 10, 8, (u, v, x, y) => v > .55 && x % 2 ? null : u + v < -.6 ? lt(c, .3) : v > .35 ? dk(c, .2) : c); p.ell(8, 9, 5.5, 6.5, (u, v) => v < -.5 ? lt(c, .25) : dk(c, .08)); p.r(6, 1, 5, 3, dk(c, .2)); p.r(3, 13, 3, 7, dk(c, .1)).r(2 + a, 19, 3, 2, dk(c, .1)); p.d(6, 9, INK).r(10, 8, 3, 5, dk(c, .25)); p.r(5, 14, 2, 3, '#fff4dc').r(3, 17, 3, 1, '#fff4dc').r(1, 14, 2, 3, '#f0dcb8').r(26, 10, 2, 6, dk(c, .3)); }
       else if (kind === 'sheep') { p.r(6 + a, 11, 1, 3, INK).r(12 - a, 11, 1, 3, INK); p.ell(10, 8.5, 5.5, 4, (u, v) => v > .4 ? '#c8c4d0' : u + v < -.4 ? '#fff' : '#ece8ec'); p.r(3, 6, 3, 4, '#5c4c54').d(3, 7, '#fff'); }
       else if (kind === 'rabbit') { p.ell(9, 11, 3.5, 2.6, '#d8c4a8').r(5, 8 - a, 3, 3, '#d8c4a8').r(5, 5 - a, 1, 3, '#ecdcc4').r(7, 5 - a, 1, 3, '#ecdcc4').d(5, 9 - a, INK).r(12, 10, 2, 2, '#fff'); }
       else if (kind === 'camel') { quad('#d8a860', 9, 4, 5, 7, 5); p.ell(9, 6, 2.5, 2.5, '#d8a860').r(3, 4, 2, 5, '#d8a860').r(1, 3, 4, 2, '#e4bc78').d(3, 3, INK); }
@@ -310,6 +333,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     alert: ['....yy....', '....yy....', '...yyyy...', '...ykky...', '..yykkyy..', '..yykkyy..', '.yyyyyyyy.', '.yyykkyyy.', 'YYYYYYYYYY'],
     sun: ['....yy....', '.y..yy..y.', '..yyyyyy..', '..ywyyyy..', 'yyyyyyyYyy', '..yyyyYY..', '..yyyYYY..', '.y..yy..y.', '....yy....'],
     moon: ['...ccc....', '..ccc.....', '.ccc......', '.ccc......', '.ccc......', '.cccc...c.', '..cccccc..', '...cccc...', '..........'],
+    paw: ['..........', '..nn..nn..', '..nn..nn..', 'nn..nn..nn', 'nn.nnnn.nn', '..nnnnnn..', '.nnnnnnnn.', '.nnnNNnnn.', '..nn..nn..'],
     sword: ['........ww', '.......wws', '......wws.', '.....wws..', '.y..wws...', '..ywws....', '..yyy.....', '.nn..y....', 'nn........'],
     star: ['....yy....', '....yy....', '...yyyy...', 'yyyyyyyyyy', '.yywyyyyY.', '..yyyyyY..', '..yyyyYY..', '.yyY..YYY.', '.Y......Y.'],
     circle: ['..cccccc..', '.cc....cc.', 'cc......cc', 'c........c', 'c...yy...c', 'c...yy...c', 'cc......cc', '.cc....cc.', '..cccccc..'],
@@ -336,9 +360,17 @@ var SS = globalThis.SS || (globalThis.SS = {});
   function icon(name) { return memo('ic' + name, () => { const g = IC[name] || IC.circle, p = new P(12, 12); g.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== '.') p.d(x + 1, y + 1, IP[row[x]]); }); return p.outline().c; }); }
   const iconURL = name => memo('iu' + name, () => icon(name).toDataURL());
 
+  // Veículos de campanha: o que anda à frente da coluna
+  function engine(cls, era, c) { return memo(`en${cls}${era}${c}`, () => { const p = new P(28, 20);
+    if (cls === 'sie' && era < 5) { p.ell(7, 16, 3, 3, '#7c5434').ell(20, 16, 3, 3, '#7c5434').r(4, 12, 19, 2, '#a87848').line(9, 12, 14, 4, '#8a5c38', 2).line(8, 3, 20, 9, '#a87848', 2).r(6, 2, 4, 3, '#8c8898'); }
+    else if (cls === 'sie') p.ell(12, 14, 4, 4, '#6c4830').ell(12, 14, 2, 2, '#a87848').line(2, 8, 17, 12, '#3c3844', 4).r(16, 14, 8, 2, '#7c5434');
+    else if (cls === 'air') { if (era > 8) p.ell(14, 9, 12, 4, (u, v) => v < 0 ? '#e8f0ff' : '#98a4c8').r(3, 9, 22, 1, c).ell(14, 6, 4, 4, '#90e8f8'); else if (era > 7) p.r(6, 8, 16, 2, '#4c5464').ell(6, 6, 4, 1.5, '#a0a8b8').ell(22, 6, 4, 1.5, '#a0a8b8').r(11, 7, 6, 5, '#5c6474').d(13, 10, '#f04848'); else p.r(3, 8, 20, 4, '#8c9470').r(9, 4, 4, 12, '#a0a884').r(21, 5, 3, 5, '#8c9470').r(6, 7, 3, 2, '#a0dcf0').r(2, 6, 1, 8, '#3c3844').ell(14, 10, 1.5, 1.5, c); }
+    else if (era > 6) p.r(4, 10, 20, 5, '#74805c').r(4, 10, 20, 1, '#a0ac80').r(9, 6, 10, 4, '#849068').r(0, 7, 10, 2, '#5c6848').r(3, 14, 22, 4, '#34303c').r(5, 15, 2, 2, '#8c8898').r(11, 15, 2, 2, '#8c8898').r(17, 15, 2, 2, '#8c8898').r(21, 15, 2, 2, '#8c8898').r(13, 7, 3, 2, c);
+    else { const h = '#9c6c48'; p.r(7, 13, 2, 5, dk(h, .3)).r(16, 13, 2, 5, dk(h, .3)).r(6, 8, 13, 5, h).r(6, 8, 13, 1, lt(h, .3)).r(3, 4, 5, 4, h).r(1, 5, 3, 3, h).d(3, 5, INK).r(19, 8, 2, 5, dk(h, .4)).r(10, 2, 5, 6, era < 4 ? '#d89848' : '#b8bccc').r(10, 7, 5, 4, c).r(11, 0, 3, 3, '#e8b484').line(1, 2, 12, 5, '#8a5c38'); if (era < 4) p.ell(23, 14, 3.5, 3.5, '#a87848').ell(23, 14, 1.5, 1.5, '#5c3c2c'); } return p.outline().c; }); }
+
   const Sprites = {
     tree: (k, s, se, v) => memo(`t${k}${s}${se}${v}`, () => drawTree(k, s, se, v)), res: (t, v, se) => memo(`r${t}${v}${se}`, () => drawRes(t, v, se)),
-    building, staged, ground: (t, lv, se, gov) => memo(`g${t}${lv >= 8}${se}${gov}`, () => groundBld(t, lv, se, GOVS[gov].color)), person, animal, car, boat, flyer, ufo, volcano, rocket, flame, icon, iconURL, PAD, HMAX,
+    building, staged, ground: (t, lv, se, gov) => memo(`g${t}${lv >= 8}${se}${gov}`, () => groundBld(t, lv, se, GOVS[gov].color)), person, animal, engine, car, boat, flyer, ufo, volcano, rocket, flame, icon, iconURL, PAD, HMAX,
   };
   Object.assign(SS, { Sprites, mixHex: mix, dk, lt, rgb });
 })();

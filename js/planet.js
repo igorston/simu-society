@@ -9,7 +9,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
   class Planet {
     constructor(host, data) {
-      this.host = host; this.w = host.w; this.sims = [host]; this.rel = data?.rel || {}; this.gone = data?.gone || []; host.planet = this; host.S.tag ??= 1; host.S.color ??= COLORS[0]; host.S.dip ||= []; this.rng = new Rng(data?.rng ?? SS.hashStr(host.S.name + host.S.cx) ^ host.rng.s);
+      this.host = host; this.w = host.w; this.sims = [host]; this.rel = data?.rel || {}; this.gone = data?.gone || []; this.camps = data?.camps || []; host.planet = this; host.S.tag ??= 1; host.S.color ??= COLORS[0]; host.S.dip ||= []; this.rng = new Rng(data?.rng ?? SS.hashStr(host.S.name + host.S.cx) ^ host.rng.s);
       for (const S of data?.others || []) this.join(new Sim(this.w, { load: S, guest: true })); this.territory();
     }
     // O que acontece com os outros aparece no mapa, mas não vira aviso
@@ -43,7 +43,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       // O calendário é um só: quem está mais adiantado marca o ano do mundo
       const lead = this.sims.reduce((a, b) => b.S.era + b.eraProgress() > a.S.era + a.eraProgress() ? b : a); for (const s of this.sims) if (s !== lead) { s.S.cal = lead.S.cal; s.S.scale = lead.S.scale; }
       for (const g of this.guests) if (g.S.over === 'extinto' || !g.S.people.length) this.fall(g);
-      this.volcanoes(); if (this.host.S.month % 12 === 0) { this.territory(); this.year(); }
+      this.campaigns(); this.volcanoes(); if (this.host.S.month % 12 === 0) { this.territory(); this.year(); }
     }
     // Vulcões longe de qualquer cidade também acordam. Ninguém avisa: só a paisagem muda.
     volcanoes() { const h = this.host, w = this.w; if (!h.S.disasters) return; for (const i of w.volc) { if (w.terr[i] !== T.PEAK || !this.rng.chance(.001 * h.S.disasters / 50)) continue; const x = i % w.W, y = i / w.W | 0; if (this.sims.some(s => this.far(x, y, s.S.cx, s.S.cy) < 34)) continue; h.lava(x, y); h.emit('quiet', { id: 'vulcao', x, y }); } }
@@ -71,24 +71,18 @@ var SS = globalThis.SS || (globalThis.SS = {});
         const a = l[i], b = l[j]; if (!this.sims.includes(a) || !this.sims.includes(b)) continue; const pl = a === h; let r = this.get(a, b);
         if (!r) { if (this.canMeet(a, b) && rng.chance(.35)) { this.meet(a, b); if (pl) h.S.dip.push({ k: 'contato', w: b.S.tag }); else this.news('info', `${a.S.name} e ${b.S.name} se encontraram.`, a, b); } continue; }
         const af = this.affinity(a, b), near = this.touching(a, b); r.v = clamp(r.v + af * 2.2 + (r.st === 'comercio' ? .9 : r.st === 'alianca' ? 1.1 : 0) - (near ? .5 + (a.S.vals.milit + b.S.vals.milit) / 130 : 0) - (a.lacks && b.ease?.[a.lacks === 'food' ? 'farm' : a.lacks] > .2 ? 2.5 : 0) - (b.lacks && a.ease?.[b.lacks === 'food' ? 'farm' : b.lacks] > .2 ? 2.5 : 0) - r.v * .015 + rng.range(-2.2, 2.2), -100, 100);
-        if (this.faithPair(a, b, r)) continue; if (r.st === 'guerra') { this.battle(a, b, r); continue; }
+        if (this.faithPair(a, b, r)) continue; if (r.st === 'guerra') { this.warYear(a, b, r); continue; }
         const mil = (a.S.vals.milit + b.S.vals.milit) / 200, queued = k => h.S.dip.some(d => d.k === k && d.w === b.S.tag), wait = h.S.month - r.m > 60;
         if (r.st === 'contato' && r.v > 14 && wait && rng.chance(.2)) { if (pl) { if (!queued('comercio')) h.S.dip.push({ k: 'comercio', w: b.S.tag }); } else { this.set(a, b, 'comercio'); } }
         else if (r.st === 'comercio' && r.v > 55 && wait && rng.chance(.1)) { if (pl) { if (!queued('alianca')) h.S.dip.push({ k: 'alianca', w: b.S.tag }); } else { this.set(a, b, 'alianca'); this.news('good', `${a.S.name} e ${b.S.name} firmam uma aliança.`, a, b); } }
         else if (r.st === 'alianca' && r.v < 25) { this.set(a, b, 'comercio'); this.news('info', `Acabou a aliança entre ${a.S.name} e ${b.S.name}.`, a, b); }
         else if (r.st === 'comercio' && r.v < -12) { this.set(a, b, 'contato'); this.news('info', `${a.S.name} e ${b.S.name} fecham os mercados um ao outro.`, a, b); }
-        else if (r.st !== 'alianca' && r.v < -38 && wait && this.canMeet(a, b)) { const agg = pl ? (b.S.vals.milit / 100) * .12 : mil * .14; if (rng.chance(agg)) this.declare(pl ? b : rng.chance(a.S.vals.milit / Math.max(1, a.S.vals.milit + b.S.vals.milit)) ? a : b, pl ? a : null, a, b); }
+        else if (r.st !== 'alianca' && r.v < -38 && wait && this.canMeet(a, b)) { const agg = pl ? (b.S.vals.milit / 100) * .12 : mil * .14, by = pl ? b : rng.chance(a.S.vals.milit / Math.max(1, a.S.vals.milit + b.S.vals.milit)) ? a : b; if (rng.chance(agg * this.deter(by, by === a ? b : a))) this.declare(by, by === a ? b : a, a, b); }
       }
     }
     declare(by, on, a, b) { a ??= by; b ??= on; const t = by === a ? b : a; this.set(a, b, 'guerra'); this.get(a, b).v = Math.min(this.get(a, b).v, -50); this.news('bad', `${by.S.name} declara guerra a ${t.S.name}.`, by === this.host ? by : t === this.host ? t : by, by === this.host ? t : by, by === this.host || t === this.host); }
     power(s) { let p = s.st.defense * (1 + s.S.era * .1) + s.S.people.length * .1; for (const o of this.partners(s, 'alianca')) p += o.st.defense * .3; return p * (.6 + s.S.stab / 180); }
-    battle(a, b, r) {
-      const rng = this.rng, pa = this.power(a) * rng.range(.6, 1.4), pb = this.power(b) * rng.range(.6, 1.4), win = pa >= pb ? a : b, los = win === a ? b : a, k = clamp(Math.abs(pa - pb) / Math.max(pa, pb), .05, .7); r.war.y++; r.war.s += win === a ? 1 : -1;
-      const before = { ...los.S.stock }; los.strike('ataque', null, { name: `Ataque de ${win.S.name}`, kind: 'humano', cause: 'Guerra entre os povos', k }); for (const q in before) win.S.stock[q] += Math.max(0, before[q] - los.S.stock[q]) * .55; win.lose(win.S.people.length * .008); win.mood('stab', 3, 2); if (r.war.goal && r.war.goal.by === win.S.tag) { const q = r.war.goal.r, g = los.S.stock[q] * .35; los.S.stock[q] -= g; win.S.stock[q] += g; win.S.claims[los.S.tag] = this.host.S.month + 240; } // venceu: colhe nas terras do outro
-      if (win === this.host) { this.host.log('good', `Vitória em terras de ${los.S.name}.`, los.S.cx, los.S.cy); }
-      const ws = win === a ? r.war.s : -r.war.s; if (los !== this.host && los.S.people.length < win.S.people.length * .22 && ws > 2) return this.absorb(win, los);
-      if (Math.abs(r.war.s) >= 4 || r.war.y >= 12 || (r.war.y > 4 && rng.chance(.15))) { if (a === this.host) { if (!a.S.dip.some(d => d.k === 'paz' && d.w === b.S.tag)) a.S.dip.push({ k: 'paz', w: b.S.tag }); if (r.war.y > 18) this.peace(a, b); } else this.peace(a, b); }
-    }
+    // Batalhas e campanhas ficam em army.js
     peace(a, b, tribute) { { const r = this.get(a, b); if (r.war?.faith && r.war.s) { const win = r.war.s > 0 ? a : b; if (win.S.tag === r.war.faith) this.convert(win, win === a ? b : a); } } const r = this.get(a, b), w = r.war?.s > 0 ? a : b, l = w === a ? b : a; if (tribute || Math.abs(r.war?.s || 0) >= 4) for (const q in l.S.stock) { const t = l.S.stock[q] * .3; l.S.stock[q] -= t; w.S.stock[q] += t; } this.set(a, b, 'contato'); r.v = -22; this.news('good', `${a.S.name} e ${b.S.name} fazem as pazes.`, a, b, a === this.host || b === this.host); }
     // Um povo vencido e esvaziado passa a fazer parte do vencedor
     absorb(w, l) {
@@ -109,13 +103,14 @@ var SS = globalThis.SS || (globalThis.SS = {});
     decision(p) {
       const h = this.host, b = this.byTag(p.w), N = b?.S.name || 'Um povo', r = b ? this.get(h, b) : null; if (!r) return { kind: 'Diplomacia', title: 'A embaixada voltou', text: 'Não havia mais ninguém lá para receber a mensagem.', opts: [{ t: 'Que pena', d: 'O caminho fica aberto.', do: '', l: {}, mods: {} }] };
       const lv = r.v, gift = { food: -18 - h.S.era * 6, wood: -8 - h.S.era * 4 }, stronger = this.power(h) > this.power(b) * 1.35, O = (t, d, act, l, eff = {}, need = null) => ({ t, d, do: act, l, eff, lock: [h.optLack({ eff, lean: l }), need].filter(Boolean).join('; ') || null }), rel = `relação de ${Math.round(lv)}`;
+      const peace = (t, d, l) => { const o = O(t, d, 'paz', l); o.lock = null; return o; }; // até o povo mais feroz pode se cansar da guerra
       const who = `${N} vive na ${b.eraName()}, com ${b.P()} pessoas, sob ${GOVS[b.S.gov].name.toLowerCase()}.`;
       const war = O('Declarar guerra', 'Não há volta fácil.', 'guerra', { milit: 1, coop: -.5 }, {}, h.S.vals.milit < 45 && lv > -30 ? 'combatividade 45 ou uma relação abaixo de −30' : null);
       const o = {
         contato: { title: 'Fumaça no horizonte', text: `Não estamos sozinhos. ${who} Eles também nos viram.`, opts: [O('Levar presentes', 'Comida e madeira, de mãos abertas.', 'presente', { coop: 1 }, gift), O('Observar e aprender', 'Como fazem fogo? O que plantam?', 'observar', { curio: 1 }, { know: 25 }), O('Mostrar as lanças', 'Para que saibam onde termina a nossa terra.', 'ameaca', { milit: 1 }), O('Evitar contato', 'Cada um no seu lado da colina.', 'fechar', { liberty: -.6, curio: -.6 })] },
         comercio: { title: `${N} quer trocar`, text: `Uma caravana parou na entrada da cidade com mercadorias que nunca vimos. ${who}`, opts: [O('Abrir o mercado', 'Coisas e ideias circulam.', 'comercio', { liberty: .6, work: .4 }), O('Cobrar pela passagem', 'Um ganho agora, uma mágoa depois.', 'pedagio', { coop: -.8, work: .4 }), O('Recusar', 'O que é nosso nos basta.', 'recusar', { liberty: -.5, coop: -.2 })] },
         alianca: { title: `${N} propõe aliança`, text: `Anos de boas trocas viraram confiança. Se um for atacado, o outro vem. ${who}`, opts: [O('Selar a aliança', 'Dois povos, uma palavra.', 'alianca', { coop: 1 }), O('Seguir só como parceiros', 'Amizade sem juramento.', 'nada', { liberty: .4 })] },
-        paz: { title: 'Bandeira branca', text: `A guerra contra ${N} cansou os dois lados. ${r.war && r.war.s > 0 ? 'Estamos em vantagem.' : r.war && r.war.s < 0 ? 'Eles estão em vantagem.' : 'Ninguém está vencendo.'}`, opts: [O('Fazer as pazes', 'Cada um enterra os seus.', 'paz', { milit: -.6, coop: .5 }), O('Exigir tributo', 'Paz, mas com preço.', 'tributo', { milit: .6, coop: -.6 }, {}, r.war && r.war.s > 0 ? null : 'estar vencendo a guerra'), O('Lutar até o fim', 'Ainda não acabou.', 'nada', { milit: 1 })] },
+        paz: { title: 'Bandeira branca', text: `A guerra contra ${N} cansou os dois lados. ${r.war && r.war.s > 0 ? 'Estamos em vantagem.' : r.war && r.war.s < 0 ? 'Eles estão em vantagem.' : 'Ninguém está vencendo.'}`, opts: [peace('Fazer as pazes', 'Cada um enterra os seus.', { milit: -.3, coop: .6 }), O('Exigir tributo', 'Paz, mas com preço.', 'tributo', { milit: .6, coop: -.6 }, {}, r.war && r.war.s > 0 ? null : 'estar vencendo a guerra'), O('Lutar até o fim', 'Ainda não acabou.', 'nada', { milit: 1 })] },
         embaixada: { title: `Embaixada: ${N}`, text: `${who} Hoje: ${STATE[r.st].toLowerCase()}, ${rel}.`, opts: r.st === 'guerra' ? [O('Propor paz', 'Alguém precisa começar.', 'paz', { milit: -.6, coop: .4 }, {}, r.war.y < 2 ? 'mais tempo de guerra' : null), O('Nada a dizer', 'A embaixada volta calada.', 'nada', {})] : [O('Enviar presentes', 'Quem recebe lembra.', 'presente', { coop: 1 }, gift), ...(r.st === 'contato' ? [O('Propor comércio', 'Abrir rotas entre as cidades.', 'comercio', { liberty: .5, work: .4 }, {}, lv < 5 ? `relação de 5 (hoje ${Math.round(lv)})` : null)] : []), ...(r.st !== 'alianca' ? [O('Propor aliança', 'Um juramento entre povos.', 'alianca', { coop: 1 }, {}, r.st !== 'comercio' ? 'comércio entre os povos' : lv < 45 ? `relação de 45 (hoje ${Math.round(lv)})` : null)] : []), O('Exigir tributo', 'Com o exército logo atrás.', 'extorquir', { milit: .8, coop: -.7 }, {}, stronger ? null : 'ser bem mais forte que eles'), war] },
         ...this.faithDecisions(p, h, b, O),
       }[p.k];
@@ -131,7 +126,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (!['paz', 'tributo', 'guerra', 'santa'].includes(o.do)) h.log('gov', `${N}: ${o.t.toLowerCase()}.`, b.S.cx, b.S.cy);
     }
 
-    pack() { for (const g of this.guests) { g.S.rng = g.rng.s; if (g.S.log.length > 30) g.S.log.splice(0, g.S.log.length - 30); if (g.S.hist.length > 3) g.S.hist.splice(0, g.S.hist.length - 3); } return { others: this.guests.map(g => g.S), rel: this.rel, gone: this.gone, rng: this.rng.s }; }
+    pack() { for (const g of this.guests) { g.S.rng = g.rng.s; if (g.S.log.length > 30) g.S.log.splice(0, g.S.log.length - 30); if (g.S.hist.length > 3) g.S.hist.splice(0, g.S.hist.length - 3); } return { others: this.guests.map(g => g.S), rel: this.rel, gone: this.gone, camps: this.camps, rng: this.rng.s }; }
   }
   Object.assign(SS, { Planet, REL_STATE: STATE });
 })();
