@@ -51,9 +51,9 @@ var SS = globalThis.SS || (globalThis.SS = {});
   function fit() { rd.fitMap(); shiftView(true); }
   // Na criação, o centro da vista foge do painel
   function shiftView(on) { const wide = view.clientWidth > 820; rd.shiftX = on && wide ? -205 * rd.dpr : 0; rd.shiftY = on && !wide ? -view.clientHeight * .27 * rd.dpr : 0; }
-  const snap = () => { const w = G.world; return { W: w.W, form: w.form, l: ['terr', 'tree', 'fert', 'res', 'amt', 'temp'].map(k => w[k].slice()), opts: { ...G.setup.opts } }; };
+  const snap = () => { const w = G.world; return { W: w.W, form: w.form, l: ['terr', 'tree', 'fert', 'res', 'amt', 'temp', 'fresh'].map(k => w[k].slice()), opts: { ...G.setup.opts } }; };
   function pushUndo() { const u = G.setup.undo; u.push(snap()); if (u.length > 15) u.shift(); }
-  function undo() { const s = G.setup.undo.pop(); if (!s) return; const w = new World(s.W, s.W, s.form); ['terr', 'tree', 'fert', 'res', 'amt', 'temp'].forEach((k, i) => w[k].set(s.l[i])); const same = G.world.W === s.W && G.world.form === s.form; G.setup.opts = s.opts; setWorld(w); if (!same) fit(); drawSetup(); }
+  function undo() { const s = G.setup.undo.pop(); if (!s) return; const w = new World(s.W, s.W, s.form); ['terr', 'tree', 'fert', 'res', 'amt', 'temp', 'fresh'].forEach((k, i) => w[k].set(s.l[i])); const same = G.world.W === s.W && G.world.form === s.form; G.setup.opts = s.opts; setWorld(w); if (!same) fit(); drawSetup(); }
   let genT; function regen() { clearTimeout(genT); genT = setTimeout(() => { if (G.mode !== 'setup') return; const s = G.setup, W0 = G.world.W, F0 = G.world.form; if (s.edited) { pushUndo(); s.edited = false; toast('', '', 'Mapa refeito. “Desfazer” traz suas edições de volta.'); } setWorld(World.generate(s.opts)); if (G.world.W !== W0 || G.world.form !== F0) fit(); const u = $('[data-act=undo]'); if (u) u.disabled = !s.undo.length; const q = $('[data-sl=povos]'); if (q) { const m = SS.Planet.count(G.world), v = Math.min(s.povos ?? m, m); q.max = m; q.value = v; q.style.setProperty('--v', (m > 1 ? (v - 1) / (m - 1) * 100 : 100) + '%'); $('[data-out=povos]').textContent = v; $('[data-max]').textContent = `Máximo deste mapa: ${m}`; } }, 130); }
   function drawSetup() {
     const s = G.setup, o = s.opts, seg = (k, list) => `<div class="seg">${list.map(([v, t]) => `<button class="btn sm" data-seg="${k}" data-v="${v}" aria-pressed="${o[k] === v}">${t}</button>`).join('')}</div>`, sl = (k, n, a, b) => UI.slider('w.' + k, n, o[k], a, b); let h;
@@ -72,7 +72,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (kind === 'terr') { w.setTerr(q, v); if (v === T.TUNDRA) w.temp[q] = Math.min(w.temp[q], 40); } else if (kind === 'tree') { if (land && !w.res[q] && Math.random() < .85) w.tree[q] = 2 + (Math.random() * 2 | 0); } else if (kind === 'clear') { w.tree[q] = 0; w.res[q] = 0; } else if (w.terr[q] > T.SHALLOW && w.terr[q] < T.PEAK && (r === 0 || Math.random() < .25)) { w.res[q] = v; w.amt[q] = 170; w.tree[q] = 0; }
     }
   }
-  function startGame() { const s = G.setup, w = G.world; clearTimeout(genT); rd.sel = null; G.last = { map: w.serialize(), s }; // A semente define o mapa. A história tem um sorteio próprio, e no modo História o povo nasce com pequenas diferenças.
+  function startGame() { const s = G.setup, w = G.world; clearTimeout(genT); if (s.edited) w.sortWater(true); rd.sel = null; G.last = { map: w.serialize(), s }; // A semente define o mapa. A história tem um sorteio próprio, e no modo História o povo nasce com pequenas diferenças.
     const vary = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, s.free ? v : clamp(Math.round(v + (Math.random() - .5) * 10), 0, 100)]));
     const sim = new Sim(w, { name: s.name.trim() || 'Povo sem nome', free: s.free, seed: s.opts.seed + s.name + Math.random(), site: s.site, vals: vary(s.vals), tend: vary(s.tend), pop: s.pop, auto: s.auto, disasters: s.opts.disasters, worldOpts: { ...s.opts } }); SS.Planet.populate(sim, s.povos ?? undefined); play(sim); save(); }
 

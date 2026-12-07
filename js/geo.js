@@ -99,6 +99,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     for (const i of order) { if (ice(i)) continue; if (flow[i] > min) wetTile.push(i); else if (fill[i] - elev[i] > .045 && wet[i] > .3) wetTile.push(i); }
     for (const i of wetTile) terr[i] = T.SHALLOW;
     for (const i of wetTile) for (const [a, b] of D4) { const x = i % W + a, y = (i / W | 0) + b; if (!w.inb(x, y)) continue; const j = w.i(x, y); if ((terr[j] === T.SAND || terr[j] === T.MEADOW) && elev[j] > sea && w.temp[j] > 45) terr[j] = T.GRASS; }
+    for (const i of wetTile) w.fresh[i] = 1; w.sortWater();
     w.flowTo = to; w.riverTiles = wetTile; // usados pelos testes
   }
 })();

@@ -57,7 +57,7 @@ if (process.argv[2] === 'balance') {
     for (const p of Object.values(SS.PATHS)) { const s = run(make('cam', 2), 30); s.S.era = Math.max(4, p.from); s.S.path = p.id; s.S.pending = null; run(s, 4); check(s); assert(s.eraName()); }
   });
   test('o calendário só anda para a frente e respeita a história', () => {
-    const s = make('cal'); let c = s.S.cal; for (let i = 0; i < 48 * 150; i++) { s.tick(); assert(s.S.cal >= c); c = s.S.cal; } for (let e = 1; e < s.S.eraStart.length; e++) assert(s.dateOf(s.S.eraStart[e]) > SS.HIST[e] - (e < 4 ? 1500 : 2500), 'era ' + e + ' cedo demais');
+    const s = make('cal'); s.S.visit = { rel: 'partida', m: 0 }; /* sem visitantes, que aceleram a história */ let c = s.S.cal; for (let i = 0; i < 48 * 150; i++) { s.tick(); assert(s.S.cal >= c); c = s.S.cal; } for (let e = 1; e < s.S.eraStart.length; e++) assert(s.dateOf(s.S.eraStart[e]) > SS.HIST[e] - (e < 4 ? 1500 : 2500), 'era ' + e + ' cedo demais');
   });
   test('a destruição respeita o teto e o material', () => {
     const s = run(make('des'), 110); for (const id of ['terremoto', 'tempestade', 'enchente', 'meteoro', 'tsunami', 'vulcao', 'motim']) { s.S.loss = 0; s.fire.clear(); const cap = s.wreckCap(id), b = s.S.lost || 0; s.risks(); s.strike(id, { x: s.S.cx, y: s.S.cy }, {}); assert((s.S.lost || 0) - b <= cap, id); check(s); }
@@ -181,5 +181,12 @@ if (process.argv[2] === 'balance') {
     const q = run(make('gv2', 0, {}, { auto: false }), 2); q.S.pending = null; q.S.era = 3; q.S.techs = {}; q.S.ideas = {}; q.S.vals.liberty = 90; assert(!q.knowsGov('democracia_direta')); assert(q.govLack('democracia_direta')[0].includes('conhecer')); q.S.techs.filosofia = 1; assert(q.knowsGov('democracia_direta'));
   });
   test('dá para escolher quantos povos, até o limite do mapa', () => { const s = make('qp', 0, { size: 'grande' }), m = SS.Planet.count(s.w); assert(m > 3); assert.strictEqual(SS.Planet.populate(s, 1).sims.length, 1); assert.strictEqual(SS.Planet.populate(make('qp', 0, { size: 'grande' }), 3).sims.length, 3); assert(SS.Planet.populate(make('qp', 0, { size: 'grande' }), 99).sims.length <= m); });
+  test('rio transborda, mar não: enchente e tsunami têm águas diferentes', () => {
+    for (const form of ['regional', 'esfera', 'plana']) for (let k = 0; k < 4; k++) { const w = SS.World.generate({ seed: 'ag' + k, form, size: 'grande' }); let r = 0, s = 0; for (let i = 0; i < w.n; i++) { if (w.isRiver(i)) r++; if (w.isSea(i)) s++; assert(!(w.fresh[i] && w.terr[i] > 1)); } assert(s > r, 'sem mar'); for (const i of w.riverTiles) assert(w.isRiver(i)); const big = [...w.fresh]; w.fresh.fill(0); w.sortWater(true); let ok = 0; for (const i of w.riverTiles) if (w.fresh[i]) ok++; assert(!w.riverTiles.length || ok > w.riverTiles.length * .6, 'reconheceu ' + ok + ' de ' + w.riverTiles.length); }
+    const mk = sea => { const s = run(make('cst', 0, { size: 'medio' }), 60), w = s.w; for (let i = 0; i < w.n; i++) if (w.terr[i] <= 1 && !w.road[i] && !w.bld[i]) { w.terr[i] = 1; w.fresh[i] = sea ? 0 : 1; } s.surveySites(); return s; };
+    const a = mk(true); assert.strictEqual(a.river, 0); assert(!a.risks().some(r => r.id === 'enchente'), 'risco de enchente só com mar'); assert.strictEqual(a.strike('enchente', null, {}), false); assert.strictEqual(a.strike('enchente', { x: a.S.cx, y: a.S.cy }, {}), false);
+    const b = mk(false); assert(b.river > 5); assert(b.risks().some(r => r.id === 'enchente')); assert.strictEqual(b.strike('tsunami', null, {}), false); assert(b.strike('enchente', null, {})); check(b);
+    const o = JSON.parse(b.serialize()); assert.deepStrictEqual(SS.Sim.load(JSON.stringify(o)).w.fresh, b.w.fresh); delete o.w.fresh; check(SS.Sim.load(JSON.stringify(o)));
+  });
   console.log(`\n${n} testes passaram.`);
 }

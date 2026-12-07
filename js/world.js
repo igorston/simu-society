@@ -22,6 +22,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       this.terr = new Uint8Array(n); this.tree = new Uint8Array(n); this.temp = new Uint8Array(n);
       this.fert = new Uint8Array(n); this.res = new Uint8Array(n); this.amt = new Uint8Array(n);
       this.road = new Uint8Array(n); this.poll = new Float32Array(n); this.bld = new Int32Array(n); this.soft = new Uint8Array(n);
+      this.fresh = new Uint8Array(n); // 1 = rio ou lago; água sem a marca é mar
       this.volc = []; // tiles dos vulcões
       this.own = new Uint8Array(n); // povo dono de cada tile (0 = ninguém)
       this.dirty = new Set(); this.allDirty = true;
@@ -37,17 +38,26 @@ var SS = globalThis.SS || (globalThis.SS = {});
     // Gira o planeta para que a coluna x fique no meio do mapa
     recenter(x) {
       if (!this.wrap) return x; const W = this.W, to = W >> 1, d = to - x;
-      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'poll']) { const a = this[k], b = a.slice(); for (let y = 0; y < this.H; y++) for (let c = 0; c < W; c++) a[y * W + (((c + d) % W) + W) % W] = b[y * W + c]; }
+      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'poll', 'fresh']) { const a = this[k], b = a.slice(); for (let y = 0; y < this.H; y++) for (let c = 0; c < W; c++) a[y * W + (((c + d) % W) + W) % W] = b[y * W + c]; }
       this.volc = this.volc.map(i => (i / W | 0) * W + (((i % W + d) % W) + W) % W); this.allDirty = true; this.version++; return to;
     }
     mark(i) { this.dirty.add(i); }
+    isRiver(i) { return this.terr[i] <= T.SHALLOW && this.fresh[i] === 1; }
+    isSea(i) { return this.terr[i] <= T.SHALLOW && !this.fresh[i]; }
+    // Separa água doce de mar. Lagos são águas cercadas e pequenas; com guess, também reconhece rios pelo formato estreito (mapas pintados e mundos antigos).
+    sortWater(guess) {
+      const { W, n, terr, fresh } = this, seen = new Uint8Array(n); for (let i = 0; i < n; i++) if (terr[i] > T.SHALLOW) fresh[i] = 0;
+      for (let i = 0; i < n; i++) { if (seen[i] || terr[i] > T.SHALLOW) continue; const q = [i]; seen[i] = 1; let edge = false; for (let h = 0; h < q.length; h++) { const x = q[h] % W, y = q[h] / W | 0; if (y === 0 || y === this.H - 1 || (!this.wrap && (x === 0 || x === W - 1))) edge = true; for (const [a, b] of D4) if (this.inb(x + a, y + b)) { const j = this.i(x + a, y + b); if (terr[j] === T.VOID) edge = true; if (!seen[j] && terr[j] <= T.SHALLOW) { seen[j] = 1; q.push(j); } } } if (!edge && q.length < n * .03) for (const j of q) fresh[j] = 1; }
+      if (!guess) return; const land = (x, y) => this.inb(x, y) && terr[this.i(x, y)] > T.SHALLOW;
+      for (let i = 0; i < n; i++) { if (terr[i] !== T.SHALLOW || fresh[i]) continue; const x = i % W, y = i / W | 0; let deep = false; for (let a = -3; a <= 3 && !deep; a++) for (let b = -3; b <= 3; b++) if (this.inb(x + a, y + b) && terr[this.i(x + a, y + b)] === T.DEEP) { deep = true; break; } if (deep) continue; const w = (dx, dy) => { let k = 1; while (k < 4 && !land(x + dx * k, y + dy * k)) k++; let m = 1; while (m < 4 && !land(x - dx * m, y - dy * m)) m++; return k + m - 1; }; if (Math.min(w(1, 0), w(0, 1)) <= 3) fresh[i] = 1; }
+    }
     isWater(i) { return this.terr[i] <= T.SHALLOW; }
     buildable(i) { const t = this.terr[i]; return t >= T.SAND && t <= T.HILL && !this.bld[i]; }
     setTerr(i, t) {
       if (this.terr[i] === t || this.terr[i] === T.VOID) return;
       this.terr[i] = t; this.fert[i] = TFERT[t];
       if (t <= T.SHALLOW || t >= T.MOUNTAIN) this.tree[i] = 0;
-      if (t <= T.SHALLOW) this.res[i] = 0;
+      if (t <= T.SHALLOW) this.res[i] = 0; this.fresh[i] = 0;
       this.version++; this.mark(i);
     }
     countTrees() { let s = 0; for (let i = 0; i < this.n; i++) s += this.tree[i]; return s; }
@@ -161,12 +171,13 @@ var SS = globalThis.SS || (globalThis.SS = {});
     serialize() {
       const p8 = new Uint8Array(this.n); for (let i = 0; i < this.n; i++) p8[i] = clamp(this.poll[i] * 2.55, 0, 255);
       const o = { W: this.W, H: this.H, form: this.form, volc: this.volc, poll: b64.enc(p8) };
-      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road']) o[k] = b64.enc(this[k]);
+      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'fresh']) o[k] = b64.enc(this[k]);
       return o;
     }
     static deserialize(o) {
       const w = new World(o.W, o.H, o.form); w.volc = o.volc || [];
       for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road']) { const a = b64.dec(o[k]); if (a.length !== w.n) throw new Error('Mapa corrompido'); w[k].set(a); }
+      if (o.fresh) w.fresh.set(b64.dec(o.fresh)); else w.sortWater(true);
       const p = b64.dec(o.poll); for (let i = 0; i < w.n; i++) w.poll[i] = p[i] / 2.55;
       return w;
     }

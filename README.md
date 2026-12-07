@@ -26,7 +26,7 @@ O jogo salva sozinho no navegador a cada cinco ciclos de estações. No menu dá
 ## Como funciona
 
 - **Mundo**: cada semente gera um mundo único, sempre pelas mesmas regras geográficas. Placas tectônicas erguem cordilheiras e vulcões onde colidem; ventos levam chuva do mar e deixam desertos atrás das montanhas; rios descem até o mar e se juntam; metal aparece nas cordilheiras e carvão nas bacias antigas. Há mapa aberto, planeta esférico e Terra plana, de Pequeno a Gigante, com um ou vários continentes.
-- **Água**: a pé só se atravessa a rasa. A funda pede barcos, que gastam madeira, envelhecem e vão mais longe a cada era.
+- **Água**: rios e lagos são água doce, separada do mar. Enchente só vem de rio ou lago; do mar vêm o tsunami e, com o clima aquecido, o avanço da costa. A pé só se atravessa a rasa. A funda pede barcos, que gastam madeira, envelhecem e vão mais longe a cada era.
 - **Trabalho**: o povo pende para o recurso farto e próximo que combina com seus traços, sem abandonar os outros. Buscar longe rende menos.
 - **Custos**: descobertas, viradas de era, prédios, estradas, pontes, barcos e consertos gastam material.
 - **Números do povo**: oito valores e seis mazelas mudam com escolhas, acontecimentos e modo de vida. O painel mostra os motivos.
