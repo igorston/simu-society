@@ -1,0 +1,756 @@
+/* Simulação da sociedade. Não conhece a tela: recebe um World, avança em semanas e emite eventos. */
+var SS = globalThis.SS || (globalThis.SS = {});
+(() => {
+  const { clamp, Rng, T, R, RES_UNIT, World, D4, ERAS, GOVS, ERA_CHOICES, PATHS, ILLS, HIST, ERA_CYCLES, TECHS, BLD, DILEMMAS, DESTINY, ABS } = SS;
+  const HOUSE_COST = [{ wood: 8 }, { wood: 12 }, { wood: 12, stone: 8 }, { wood: 14, stone: 14 }, { wood: 22, stone: 12 }, { wood: 20, stone: 20 }, { wood: 14, stone: 28, metal: 6 }, { wood: 8, stone: 26, metal: 14 }, { wood: 8, stone: 24, metal: 22 }, { stone: 20, metal: 30 }];
+  const KEY_TECH = { 1: ['agricultura'], 2: ['escrita', 'metalurgia'], 6: ['vapor'], 9: ['propulsao'] };
+  const SEASON_FARM = [.8, 1.15, 1.75, .3], SEASON_WILD = [1.1, 1.25, 1.1, .5];
+  const SEASONS = ['Primavera', 'Verão', 'Outono', 'Inverno'];
+  const MAT = ['wood', 'stone', 'metal'];
+  const TECH_LIST = Object.values(TECHS), BLD_LIST = Object.values(BLD);
+  const SAVE_VERSION = 2;
+  /* Destruição definitiva. Cada desastre tem uma força (k), uma chance por construção (p) e um teto da cidade (cap).
+     A fragilidade depende da época da construção: [peles, barro, adobe, clássica, enxaimel, sobrado, tijolo, concreto, vidro, composto]. */
+  const FRAGILE = {
+    vento: [1.6, 1.4, .8, .7, .9, .7, .5, .3, .3, .15], fogo: [1.5, 1.5, .5, .6, 1.3, .9, .6, .3, .3, .15], tremor: [.2, .4, 1.2, 1.1, .8, 1, 1.2, .8, .6, .3],
+    agua: [1.3, 1.3, 1.5, .7, .8, .7, .6, .4, .35, .2], impacto: [1, 1, 1, 1, 1, .95, .9, .85, .8, .6], gente: [1, 1, .8, .7, .9, .8, .7, .5, .5, .4],
+  };
+  const WRECK = {
+    enchente: { k: 'agua', p: .16, cap: .08 }, tsunami: { k: 'agua', p: .42, cap: .2 }, terremoto: { k: 'tremor', p: .22, cap: .14 }, deslizamento: { k: 'tremor', p: .4, cap: .05 },
+    tempestade: { k: 'vento', p: .32, cap: .1 }, incendio: { k: 'fogo', p: .4, cap: .12 }, vulcao: { k: 'impacto', p: .6, cap: .22 }, meteoro: { k: 'impacto', p: .75, cap: .15 },
+    nuclear: { k: 'impacto', p: .5, cap: .1 }, saque: { k: 'gente', p: .22, cap: .07 }, motim: { k: 'gente', p: .3, cap: .06 }, atentado: { k: 'impacto', p: .45, cap: .03 }, mar: { k: 'agua', p: 1, cap: .08 },
+  };
+  const STURDY = { barracks: .6, nuclear: .5, fusion: .5, monument: .7, granary: .9, farm: 1.2, dock: 1.2, launch: .6 };
+
+  class Sim {
+    constructor(world, o = {}) {
+      this.w = world; this.listeners = []; this.fire = new Map();
+      if (o.load) { this.S = o.load; this.rng = new Rng(this.S.rng); }
+      else {
+        this.rng = new Rng(SS.hashStr(String(o.seed ?? 'x')) ^ 0x5bd1e995);
+        this.S = {
+          v: SAVE_VERSION, name: o.name || 'Povo do Vale', worldOpts: o.worldOpts || {}, disasters: o.disasters ?? 50,
+          auto: !!o.auto, path: 'classico', ills: {}, tend: { ...SS.TEND0, ...(o.tend || {}) }, q: 0, cal: HIST[0], cal0: HIST[0], scale: 180, cals: [HIST[0]], alien: 0, loss: 0, lastReform: -999, week: 0, month: 0, era: 0, eraStart: [0], vals: { ...SS.PRESETS[0].vals, ...(o.vals || {}) },
+          gov: 'bando', govHist: [], techs: {}, research: null, know: 0,
+          stock: { food: 70, wood: 24, stone: 8, metal: 0 }, happy: 60, stab: 58, health: 60,
+          moods: [], mods: [], eff: {}, fish: 1, climate: 0, trees0: 1,
+          blds: [], people: [], nextId: 1, goal: null, log: [], hist: [], lowStab: 0, lastDis: -99,
+          nextDil: 70, dil: {}, flags: {}, pending: null, pendEra: null, ship: 0, born: 0, died: 0, peak: 0, disCount: {}, tool: 0, over: null, yearPop: [],
+        };
+        for (const k in ILLS) this.S.ills[k] = this.S.tend[k] * .6;
+        // No planeta esférico, a cidade fica no meio do mapa para crescer para os dois lados
+        const y = o.site.y, x = world.recenter(o.site.x), c = this.addBuilding('center', x, y, true);
+        this.S.cx = x; this.S.cy = y; this.S.center = c.id; this.S.trees0 = Math.max(60, this.localTrees());
+        const n = o.pop || 12;
+        for (let i = 0; i < n; i++) this.addPerson(i < n * .25 ? this.rng.range(1, 13) : this.rng.range(15, 38), i % 2);
+        for (let i = 0; i < 2; i++) { const p = this.findSpot('house'); if (p) this.addBuilding('house', p.x, p.y, true); }
+        this.log('era', `${this.S.name} acende sua primeira fogueira.`, x, y);
+      }
+      world.bld.fill(0); world.soft.fill(0);
+      for (const b of this.S.blds) this.stamp(b, b.id);
+      this.byId = new Map(this.S.blds.map(b => [b.id, b]));
+      this.sites = {}; this.reach = null; this.energy = { sup: 0, dem: 0, ratio: 1 }; this.fossil = 0; this.hunger = 0;
+      this.computeMods(); this.surveySites(); this.assignHomes(); this.assignJobs(); this.stats(); this.S.goal ||= this.chooseGoal();
+    }
+    on(f) { this.listeners.push(f); }
+    emit(type, d = {}) { for (const f of this.listeners) f(type, d); }
+    get year() { return Math.floor(this.S.month / 12) + 1; }
+    get date() { return SS.fmtYear(this.S.cal); }
+    // Data do calendário para um mês de jogo
+    dateOf(m) { const c = this.S.cals, i = Math.floor(m / 12), a = c[Math.min(i, c.length - 1)], b = i + 1 < c.length ? c[i + 1] : this.S.cal; return i >= c.length ? this.S.cal : a + (b - a) * (m % 12 / 12); }
+    eraName(e = this.S.era) { return SS.eraName(e, this.S.path); }
+    get season() { return Math.floor(this.S.month % 12 / 3); }
+    log(k, t, x, y) {
+      const e = { m: this.S.month, k, t, x, y }; this.S.log.push(e);
+      if (this.S.log.length > 500) this.S.log.splice(0, 100);
+      this.emit('log', e);
+    }
+
+    /* ---------- pessoas e prédios ---------- */
+    addPerson(age, sex = this.rng.chance(.5) ? 1 : 0, home = 0) {
+      const p = { id: this.S.nextId++, n: SS.personName(this.rng), s: sex, a: Math.round(age * 12), j: 'idle', h: home, w: 0, sk: this.rng.int(0, 5), hr: this.rng.int(0, 5) };
+      this.S.people.push(p); return p;
+    }
+    stamp(b, v) {
+      const s = BLD[b.t].size, soft = b.t === 'farm' || b.t === 'park' ? 1 : 0;
+      for (let y = b.y; y < b.y + s; y++) for (let x = b.x; x < b.x + s; x++) { const i = this.w.i(x, y); this.w.bld[i] = v; this.w.soft[i] = v ? soft : 0; this.w.mark(i); }
+    }
+    addBuilding(t, x, y, done = false) {
+      const S = this.S, b = { id: S.nextId++, t, x, y, lv: S.era, p: done ? 1 : 0, hp: 100, m: S.month, wk: 0 }, s = BLD[t].size;
+      for (let yy = y; yy < y + s; yy++) for (let xx = x; xx < x + s; xx++) {
+        const i = this.w.i(xx, yy), old = this.w.bld[i] && this.byId?.get(this.w.bld[i]); if (old) this.removeBuilding(old); S.stock.wood += this.w.tree[i] * 2; this.w.tree[i] = 0; this.w.road[i] = 0; this.w.res[i] = 0;
+      }
+      S.blds.push(b); this.byId?.set(b.id, b); this.stamp(b, b.id);
+      return b;
+    }
+    removeBuilding(b) { this.stamp(b, 0); this.S.blds.splice(this.S.blds.indexOf(b), 1); this.byId.delete(b.id); for (const p of this.S.people) { if (p.h === b.id) p.h = 0; if (p.w === b.id) p.w = 0; } }
+    bname(b) { const n = BLD[b.t].name; return Array.isArray(n) ? n[b.lv] : n; }
+    active(t) { return this.S.blds.filter(b => b.t === t && b.p >= 1 && b.hp > 0); }
+    count(t) { let n = 0; for (const b of this.S.blds) if (b.t === t && !b.gone) n++; return n; }
+
+    unlocked(t) {
+      if (t === 'house') return true; if (t === 'center') return false;
+      return TECH_LIST.some(k => k.unlock && k.unlock.includes(t) && this.S.techs[k.id]);
+    }
+    cost(t, frac = 1) {
+      const base = t === 'house' ? HOUSE_COST[this.S.era] : BLD[t].cost, k = (t === 'house' ? 1 : 1 + this.S.era * .06) * frac, o = {};
+      for (const r in base) o[r] = Math.ceil(base[r] * k);
+      return o;
+    }
+    canPay(c) { for (const r in c) if (this.S.stock[r] < c[r]) return false; return true; }
+    pay(c) { for (const r in c) this.S.stock[r] -= c[r]; }
+
+    // Escolhe o lugar de um prédio. O governo influencia o traçado da cidade.
+    findSpot(t) {
+      const { w, S, rng } = this, size = BLD[t].size, cx = S.cx, cy = S.cy, lay = GOVS[S.gov].layout;
+      if (!this.reach) this.reach = w.reach(w.i(cx, cy));
+      const rad = clamp(7 + Math.sqrt(S.blds.length) * 3.2, 8, 46), farm = t === 'farm';
+      let best = null, bs = -1e9;
+      const x0 = Math.max(1, Math.floor(cx - rad)), x1 = Math.min(w.W - size - 2, Math.ceil(cx + rad)), y0 = Math.max(2, Math.floor(cy - rad)), y1 = Math.min(w.H - size - 2, Math.ceil(cy + rad));
+      for (let y = y0; y <= y1; y++) next: for (let x = x0; x <= x1; x++) {
+        const d = Math.hypot(x - cx, y - cy); if (d > rad) continue;
+        let fert = 0, trees = 0, hill = 0, water = 0, near = 0, pol = 0;
+        for (let yy = y - 1; yy <= y + size; yy++) for (let xx = x - 1; xx <= x + size; xx++) {
+          const i = yy * w.W + xx, inside = xx >= x && xx < x + size && yy >= y && yy < y + size, b = w.bld[i];
+          if (inside) {
+            const over = t === 'launch' && w.soft[i]; if (over) { near += 3; continue; }
+            if (b || (w.road[i] && t !== 'launch') || !w.buildable(i) || !this.reach[i] || this.fire.has(i)) continue next;
+            if (w.res[i] > R.BERRY) continue next;
+            fert += w.fert[i]; trees += w.tree[i]; if (w.terr[i] === T.HILL) hill++; if (w.terr[i] === T.SWAMP) hill += .5; pol += w.poll[i];
+          } else {
+            if (b) { if (!((farm || t === 'launch') && w.soft[i])) continue next; near++; }
+            if (w.isWater(i)) water++; if (w.road[i]) near += .4;
+          }
+        }
+        const A = size * size; let sc = -d * (lay === 'scattered' ? .55 : lay === 'fort' ? 1.5 : 1) + rng.next() * (lay === 'organic' ? 2.5 : lay === 'scattered' ? 5 : 1);
+        if (lay === 'planned' && !farm) { if ((x - cx + 300) % 3 || (y - cy + 300) % 3) sc -= 7; }
+        sc -= trees * (.1 + S.vals.eco / 160) + hill * .6;
+        if (t === 'farm') sc += fert / A * .05 + near * 1.1 - hill * 3 - Math.max(0, 7 - d) * 2.5;
+        else if (t === 'dock') { if (water < 3) continue; sc += water * 1.2; }
+        else if (t === 'house') sc += -fert / A * .008 - pol / A * .2 + (water ? -1 : 0);
+        else if (t === 'mine' || t === 'quarry' || t === 'coal') { const st = this.sites[t === 'quarry' ? 'mason' : t === 'mine' ? 'miner' : 'coal']; if (st && st.length) { const s0 = st[0]; sc = -Math.hypot(x - s0 % w.W, y - (s0 / w.W | 0)) - d * .25; } else sc += hill * 2 - Math.max(0, 9 - d); }
+        else if (t === 'lumber') sc += Math.min(d, 9) * 1.2 + trees * .2;
+        else if (t === 'ranger') sc += Math.min(d, 13) * 1.4;
+        else if (t === 'nuclear' || t === 'fusion' || t === 'launch') sc += Math.min(d, 16) * 1.7;
+        else if (t === 'workshop' || t === 'solar' || t === 'wind') sc += Math.min(d, 9) * 1.1 + (t === 'wind' ? hill * 2 : 0);
+        else if (t === 'barracks') sc += lay === 'fort' ? Math.min(d, 8) * 1.9 : Math.min(d, 8);
+        else sc += 2 - water * .2;
+        if (sc > bs) { bs = sc; best = { x, y }; }
+      }
+      return best;
+    }
+    pave(b) {
+      if (this.S.era < 1 || b.t === 'farm' || b.t === 'center') return;
+      const { w, S } = this, s = BLD[b.t].size, p = w.path(b.x, b.y + s, S.cx, S.cy + 2, { road: true, cap: 5000 });
+      if (!p) return;
+      for (const i of p) if (!w.bld[i] && !w.road[i]) { w.road[i] = 1; w.tree[i] = 0; if (w.res[i] === R.BERRY) w.res[i] = 0; w.mark(i); for (const [dx, dy] of D4) { const x = i % w.W + dx, y = (i / w.W | 0) + dy; if (w.inb(x, y)) w.mark(w.i(x, y)); } }
+    }
+
+    /* ---------- modificadores ---------- */
+    computeMods() {
+      const S = this.S, M = {}; for (const k in SS.MOD_LABEL) M[k] = ABS[k] ? 0 : 1;
+      const add = m => { for (const k in m) M[k] += m[k]; };
+      add(GOVS[S.gov].mods); add(PATHS[S.path].mods); for (const id in S.techs) if (TECHS[id]?.mods) add(TECHS[id].mods); for (const m of S.mods) add(m.mods);
+      const e = this.ill; M.build -= .28 * e('corrup'); M.trade -= .3 * e('corrup') + .1 * e('crime'); M.know -= .22 * e('intol') + .32 * e('fanat'); M.defense -= .2 * e('corrup');
+      const old = this.govAge(); if (old > 0) { M.stab -= old * 4; M.know -= old * .05; }
+      for (const k in M) if (!ABS[k]) M[k] = Math.max(k === 'poll' ? .12 : .2, M[k]);
+      this.M = M;
+    }
+    // Peso de uma mazela: até 25 a sociedade convive bem com ela
+    ill = k => Math.max(0, (this.S.ills[k] - 25) / 75);
+    // Quantas eras este governo está "fora do seu tempo"
+    govAge() { return this.S.gov === 'bando' ? 0 : Math.max(0, this.S.era - GOVS[this.S.gov].max); }
+    fit(lean, vals = this.S.vals) { let s = 0, n = 0; for (const k in lean) { s += lean[k] * (vals[k] - 50) / 50; n += Math.abs(lean[k]); } return n ? s / n : 0; }
+    mood(k, v, years = 5) { this.S.moods.push({ k, v, l: years * 12, t: years * 12 }); }
+    moodSum(k) { let s = 0; for (const m of this.S.moods) if (m.k === k) s += m.v * m.l / m.t; return clamp(s, -32, 32); }
+
+    /* ---------- recursos do entorno ---------- */
+    surveySites() {
+      const { w, S } = this, r = Math.round(clamp(14 + Math.sqrt(S.blds.length) * 2.2 + S.era * 1.8, 14, 52));
+      if (!this.reach) this.reach = w.reach(w.i(S.cx, S.cy));
+      const L = { lumber: [], mason: [], miner: [], coal: [], forager: [] }, eco = S.vals.eco > 62 ? 2 : 1;
+      let wild = 0, water = 0;
+      // Quem valoriza a natureza poupa a mata vizinha e vai buscar madeira mais longe
+      const spare = 1 - this.localTrees() / S.trees0 > .95 - S.vals.eco / 125;
+      for (let y = Math.max(0, S.cy - r); y <= Math.min(w.H - 1, S.cy + r); y++) for (let x = Math.max(0, S.cx - r); x <= Math.min(w.W - 1, S.cx + r); x++) {
+        const d = Math.hypot(x - S.cx, y - S.cy); if (d > r) continue; const i = w.i(x, y);
+        if (d < 18) { if (w.isWater(i)) water++; else if (!w.bld[i]) wild += w.tree[i] * .011 + (w.terr[i] >= T.MEADOW && w.terr[i] <= T.SWAMP ? .006 : 0) + (w.res[i] === R.BERRY ? .32 : 0); }
+        if (!this.reach[i]) continue;
+        if (w.tree[i] >= eco && !(spare && d <= 26)) L.lumber.push([d - w.tree[i] * .4 + (S.vals.eco > 40 && d < 5 ? 5 : 0), i]);
+        if (w.res[i] === R.BERRY) L.forager.push([d, i]); else if (w.tree[i] > 1 && d < 16 && (x * 7 + y * 13) % 9 === 0) L.forager.push([d + 4, i]);
+        if (w.res[i] === R.STONE) L.mason.push([d, i]); if (w.res[i] === R.ORE) L.miner.push([d, i]); if (w.res[i] === R.COAL) L.coal.push([d, i]);
+      }
+      for (const k in L) this.sites[k] = L[k].sort((a, b) => a[0] - b[0]).slice(0, 60).map(a => a[1]);
+      this.wild = wild; this.sea = water;
+    }
+    harvestTrees(amount) {
+      const { w, sites } = this, min = this.S.vals.eco > 62 ? 2 : 1; let got = 0; const per = 11;
+      let guard = 0;
+      while (got < amount && guard++ < 60) {
+        const l = sites.lumber; if (!l.length) break;
+        const k = Math.min(l.length - 1, Math.floor(this.rng.next() * 6)), i = l[k];
+        if (w.tree[i] < min || w.bld[i]) { l.splice(k, 1); continue; }
+        this.cut = (this.cut || 0) + per; w.tree[i]--; w.mark(i); got += per;
+        if (w.tree[i] < min) l.splice(k, 1);
+      }
+      return got;
+    }
+    mineNode(key, amount) {
+      const { w, sites } = this; let got = 0;
+      while (got < amount) {
+        const l = sites[key]; if (!l.length) break; const i = l[0];
+        if (!w.res[i] || !w.amt[i]) { w.res[i] = 0; w.mark(i); l.shift(); continue; }
+        w.amt[i]--; got += RES_UNIT;
+      }
+      return got;
+    }
+
+    /* ---------- trabalho ---------- */
+    workEff() {
+      const S = this.S, v = S.vals;
+      let e = (1 - .16 * this.ill('vice')) * (.75 + v.work / 200) * (.7 + S.health / 250) * (.8 + S.happy / 250) * (1 + S.tool);
+      if (S.era >= 6 && this.energy) e *= .72 + .28 * clamp(this.energy.ratio, 0, 1);
+      return e;
+    }
+    slots(job) { let n = 0; for (const b of this.S.blds) if (BLD[b.t].job === job && b.p >= 1 && b.hp > 0) n += BLD[b.t].slots; return n; }
+    rates() {
+      const e = this.workEff(), M = this.M, S = this.S; let f = 0, n = 0;
+      for (const b of S.blds) if (b.t === 'farm' && b.p >= 1 && b.hp > 0) { f += (this.w.fert[this.w.i(b.x, b.y)] + this.w.fert[this.w.i(b.x + 1, b.y + 1)]) / 2; n++; }
+      const heat = 1 - clamp(S.climate - .6, 0, 1.5) * .16;
+      return { farm: 3.3 * e * M.food * (n ? .35 + f / n / 290 : 1) * (S.eff.pest ? .5 : 1) * heat, fish: 3.5 * e * Math.sqrt(M.food) * S.fish * clamp(this.sea / 60, .3, 1) * (S.eff.nofish ? .05 : 1), wild: 3 * e * Math.sqrt(M.food), wood: 2.3 * e * M.wood * (1.12 - S.vals.eco / 400), stone: 1.7 * e * M.stone * (1.08 - S.vals.eco / 600), metal: 1.25 * e * M.metal * (1.08 - S.vals.eco / 600) };
+    }
+    assignJobs() {
+      const S = this.S, v = S.vals, rt = this.rates(), workers = [], n = {};
+      for (const p of S.people) { const a = p.a / 12; if (a < 14) { p.j = 'child'; p.w = 0; } else if (a > 66) { p.j = 'elder'; p.w = 0; } else workers.push(p); }
+      const N = workers.length, cons = this.consumption(), months = S.stock.food / Math.max(1, cons);
+      let need = cons * (months < 2 ? 1.6 : months < 4 ? 1.35 : months < 7 ? 1.12 : months < 12 ? .95 : .7), left = N;
+      const slot = {}; for (const b of S.blds) { const j = BLD[b.t].job; if (j && b.p >= 1 && b.hp > 0) slot[j] = (slot[j] || 0) + BLD[b.t].slots; }
+      const foodMax = Math.floor(N * .86);
+      const take = (job, rate, max) => { const k = Math.max(0, Math.min(Math.ceil(need / Math.max(.1, rate)), max, foodMax - (N - left))); n[job] = k; left -= k; need -= k * rate; };
+      const worth = rt.fish > rt.wild * .6 || (rt.fish > 1.6 && !(slot.farmer > 0)); // pescar só compensa se render mais que a mata
+      const order = [['fisher', rt.fish, worth ? slot.fisher || 0 : 0], ['farmer', rt.farm, slot.farmer || 0]].sort((a, b) => b[1] - a[1]);
+      for (const o of order) take(...o);
+      if (need > 0) { // a mata rende cada vez menos conforme mais gente coleta
+        const cap = this.wild * 1.6 + 2; let k = 0; while (k < foodMax - (N - left) && rt.wild * k * cap / (cap + k) < need) k++;
+        n.forager = k; left -= k;
+      }
+      const jobs = [], add = (j, w, cap) => { if (cap > 0 && w > 0) jobs.push({ j, w, cap, n: 0 }); };
+      const g = S.goal ? this.goalCost() : {}, cap = this.cap();
+      const lack = (r, reserve) => { const t = Math.min(cap.mat, (g[r] || 0) * 1.3 + reserve); return clamp((t - S.stock[r]) / Math.max(1, t), S.stock[r] >= cap.mat ? 0 : .04, 1) * ((g[r] || 0) > S.stock[r] ? 2 : 1); };
+      add('lumber', 2.2 * lack('wood', 25 + S.era * 8), this.sites.lumber.length ? 99 : Math.ceil(N * .06));
+      add('mason', 1.9 * lack('stone', 15 + S.era * 14), S.era || this.sites.mason.length ? 99 : 0);
+      if (slot.miner) add('miner', 1.9 * lack('metal', 15 + S.era * 16), slot.miner * 2);
+      const building = S.blds.some(b => !b.gone && (b.p < 1 || b.hp < 100)); if (building) add('builder', 2.2, Math.ceil(N * .25) + 1);
+      add('scholar', .6 + v.curio / 45, slot.scholar); add('priest', .2 + v.faith / 90, slot.priest);
+      add('guard', .1 + v.milit / 50, slot.guard); add('trader', .8, slot.trader); add('artisan', .7 + v.work / 100, slot.artisan);
+      add('doctor', 1.1, slot.doctor); add('ranger', .3 + v.eco / 70, slot.ranger); add('engineer', 4, slot.engineer); add('astro', 3, slot.astro);
+      let avail = Math.max(0, Math.round(left * (1 - Math.max(0, 55 - v.work) / 220)));
+      while (avail > 0) { // reparte os braços um a um, pelo posto mais carente
+        let b = null, bv = 0; for (const j of jobs) if (j.n < j.cap) { const u = j.w / (j.n + 1); if (u > bv) { bv = u; b = j; } }
+        if (!b) break; b.n++; avail--;
+      }
+      for (const j of jobs) n[j.j] = j.n;
+      const quota = { ...n }, free = [];
+      for (const p of workers) if (quota[p.j] > 0) quota[p.j]--; else free.push(p);
+      let fi = 0; for (const j in quota) while (quota[j] > 0 && fi < free.length) { free[fi].j = j; free[fi++].w = 0; quota[j]--; }
+      for (; fi < free.length; fi++) { free[fi].j = 'idle'; free[fi].w = 0; }
+      // Distribui trabalhadores pelos prédios
+      const posts = {}; for (const b of S.blds) { b.wk = 0; const j = BLD[b.t].job; if (j && b.p >= 1 && b.hp > 0) (posts[j] ||= []).push(b); }
+      for (const p of workers) { const b = this.byId.get(p.w); if (b && BLD[b.t].job === p.j && b.p >= 1 && b.hp > 0 && b.wk < BLD[b.t].slots) b.wk++; else p.w = 0; }
+      for (const p of workers) if (!p.w && posts[p.j]) { const b = posts[p.j].find(b => b.wk < BLD[b.t].slots); if (b) { p.w = b.id; b.wk++; } }
+      this.n = n; this.nWork = N;
+    }
+    consumption() { let c = 0; for (const p of this.S.people) c += p.a < 168 ? .6 : 1; return c; }
+    cap() { const g = this.active('granary').length; return { food: 130 + g * 190 + this.S.people.length * 2, mat: 130 + g * 90 + this.S.era * 45 }; }
+    housing() { let c = 0; for (const b of this.S.blds) if (b.t === 'house' && b.p >= 1 && b.hp > 0) c += ERAS[b.lv].cap; return c + 4; }
+
+    /* ---------- passagem do tempo ---------- */
+    tick() {
+      if (this.S.over === 'extinto' || this.S.pending) return false;
+      this.S.week++; if (this.fire.size) this.fireStep();
+      if (this.S.week % 4 === 0) this.monthTick();
+      return true;
+    }
+    monthTick() {
+      const S = this.S, rng = this.rng; S.month++;
+      for (const m of S.moods) m.l--; S.moods = S.moods.filter(m => m.l > 0);
+      const ended = S.mods.filter(m => m.until && m.until <= S.month); if (ended.length) S.mods = S.mods.filter(m => !ended.includes(m));
+      for (const k in S.eff) if (--S.eff[k] <= 0) { delete S.eff[k]; if (k === 'drought') this.log('good', 'A chuva voltou.'); if (k === 'plague') this.log('good', 'A epidemia acabou.'); }
+      this.computeMods(); if (S.month % 6 === 0 || (this.sites.lumber.length < 6)) this.surveySites();
+      this.powerTick(); this.assignJobs(); this.produce(); this.construct(); this.researchTick(); this.calendarTick(); this.demography(); this.environment();
+      this.assignHomes(); this.stats(); this.illsTick(); this.wellbeing(); this.disasters(); this.politics();
+      if (S.month % 12 === 0) this.yearly();
+      S.peak = Math.max(S.peak, S.people.length); S.rng = rng.s;
+      this.emit('month');
+      if (!S.people.length && S.over !== 'extinto') { S.over = 'extinto'; this.log('bad', `${S.name} não existe mais. O vento apaga a última fogueira.`); this.emit('over'); }
+    }
+    powerTick() {
+      const S = this.S; let sup = 0, dem = 0, em = 0;
+      if (S.era >= 6 && (S.techs.vapor != null || S.techs.eletricidade != null)) {
+        dem = S.people.length * .13 * (S.era - 5);
+        for (const b of S.blds) {
+          if (b.p < 1 || b.hp <= 0) continue; const d = BLD[b.t]; dem += d.use || 0;
+          if (!d.power) continue; let p = d.power * clamp(.4 + .6 * b.wk / d.slots, 0, 1) * (S.eff.drought && b.t === 'nuclear' ? .8 : 1);
+          if (b.t === 'coal') { const burn = this.mineNode('coal', RES_UNIT * .6); if (!burn) p *= .3; em += d.poll; }
+          sup += p;
+        }
+      }
+      this.energy = { sup, dem, ratio: dem ? sup / dem : 1 }; this.fossil = em;
+    }
+    produce() {
+      const S = this.S, n = this.n, rt = this.rates(), se = this.season, st = S.stock, cap = this.cap(), flow = { food: 0, wood: 0, stone: 0, metal: 0, know: 0 };
+      const dr = S.eff.drought ? .5 : 1, cold = S.eff.winter ? .25 : 1;
+      flow.food += (n.farmer || 0) * rt.farm * SEASON_FARM[se] * dr * cold;
+      const fished = (n.fisher || 0) * rt.fish; flow.food += fished;
+      if (S.fish < 1 || fished) S.fish = clamp(S.fish + .035 * S.fish * (1 - S.fish) * 4 + .002 - fished / Math.max(120, this.sea * 8) * .08, .03, 1);
+      const wc = this.wild * 1.6 + 2, k = n.forager || 0; flow.food += rt.wild * k * wc / (wc + k) * SEASON_WILD[se] * (S.eff.drought ? .75 : 1) * (cold < 1 ? .5 : 1);
+      const mk = (job, rate, t) => { const a = n[job] || 0, inB = Math.min(a, this.slots(job)); return rate * (a + inB * .5) * t; };
+      const wantW = st.wood < cap.mat ? mk('lumber', rt.wood, 1) : 0; this.debt = (this.debt || 0) + wantW;
+      if (this.debt > 0) { const got = this.harvestTrees(this.debt); this.debt -= got || this.debt; }
+      flow.wood += this.sites.lumber.length ? wantW : wantW * .3;
+      const dig = (key, want, building) => { if (!want) return 0; this.dug ||= {}; this.dug[key] = (this.dug[key] || 0) + want; if (this.dug[key] >= RES_UNIT) { const g = this.mineNode(key, this.dug[key]); if (!g) { this.dug[key] = 0; } else this.dug[key] -= g; } return this.sites[key].length ? want : want * (building ? .4 : .12); };
+      flow.stone += dig('mason', st.stone < cap.mat ? mk('mason', rt.stone, 1) : 0, this.count('quarry'));
+      flow.metal += dig('miner', st.metal < cap.mat ? mk('miner', rt.metal, .7) : 0, true);
+      // Comércio: troca o que sobra pelo que falta
+      const tr = (n.trader || 0) * 1.5 * this.M.trade;
+      if (tr) {
+        const fr = { food: st.food / cap.food, wood: st.wood / cap.mat, stone: st.stone / cap.mat }; if (S.era >= 2) fr.metal = st.metal / cap.mat;
+        const ks = Object.keys(fr).sort((a, b) => fr[a] - fr[b]), lo = ks[0], hi = ks[ks.length - 1];
+        if (fr[hi] - fr[lo] > .15) { const q = Math.min(tr, st[hi] * .2); flow[hi] -= q; flow[lo] += q * .9; }
+        if (S.era >= 3) flow.know += tr * .06;
+      }
+      const toolT = clamp((n.artisan || 0) / Math.max(10, this.nWork) * 2.6, 0, .4); S.tool += (toolT - S.tool) * .08;
+      const eat = this.consumption(); this.eat = eat;
+      const ration = 1 - (S.vals.coop - 50) / 500;
+      flow.wood -= Math.min(st.wood, eat * (S.era < 7 ? .035 : .015) * (se === 3 ? 2 : 1) * (S.eff.winter ? 2 : 1));
+      const prev = { ...st }; for (const r of ['food', 'wood', 'stone', 'metal']) st[r] = Math.max(0, st[r] + flow[r]);
+      let hunger = 0, eatR = st.food < eat * 2 ? eat * ration * .92 : eat;
+      if (st.food >= eatR) st.food -= eatR; else { hunger = 1 - st.food / eatR; st.food = 0; }
+      st.food = Math.min(st.food, cap.food); for (const r of MAT) st[r] = Math.max(Math.min(st[r], cap.mat), Math.min(st[r], prev[r]));
+      this.hunger = hunger; flow.food -= eatR; this.flow = flow; this.avgFlow ||= { ...flow };
+      for (const r in flow) this.avgFlow[r] += (flow[r] - this.avgFlow[r]) * .12;
+    }
+
+    /* ---------- obras ---------- */
+    goalCost() { const g = this.S.goal; return !g ? {} : g.up ? this.cost(g.t, .45) : this.cost(g.t); }
+    bias() { const o = { ...GOVS[this.S.gov].bias }, p = PATHS[this.S.path].bias; for (const k in p) o[k] = (o[k] || 1) * p[k]; return o; }
+    chooseGoal() {
+      const S = this.S, v = S.vals, pop = S.people.length, bias = this.bias(), cons = this.consumption(), opt = [], rt = this.rates();
+      const blocked = t => (this.noSpot?.[t] || 0) > S.month;
+      const want = (t, desired, u) => {
+        if (!this.unlocked(t) || blocked(t)) return;
+        desired *= Math.sqrt(bias[t] || 1); const c = this.count(t); if (c >= desired) return;
+        opt.push({ t, u: u * (bias[t] || 1) * clamp((desired - c) / Math.max(1, desired) + .35, 0, 1.2) });
+      };
+      const h = this.housing(), crowd = pop / h; if (!blocked('house') && (crowd > .84 || h - pop < 4)) opt.push({ t: 'house', u: (1 + (crowd - .84) * 7) * (bias.house || 1) });
+      const pot = (this.count('farm') * 3) * rt.farm + this.slots('fisher') * rt.fish * .8, months = S.stock.food / cons;
+      if (pot < cons * 1.25) { want('farm', 999, pot < cons * .9 || months < 2 ? 1.9 : 1.15); if (S.fish > .45 && this.sea > 28) want('dock', 1 + pop / 45, 1.5); }
+      want('granary', cons * 9 / 190, .95); want('lumber', .9 + pop / 110, .85); want('quarry', .9 + pop / 100, .85); want('mine', .95 + pop / 75, 1.15);
+      want('temple', pop / 60 * (.35 + v.faith / 65), .75); want('school', .5 + pop / 42 * (.35 + v.curio / 70), 1); want('barracks', pop / 75 * (.15 + v.milit / 55), .7);
+      want('market', pop / 80, .8); want('monument', pop / 120, .4); want('workshop', pop / 50 * (.5 + v.work / 110), .8);
+      want('park', pop / 80 * (.4 + v.liberty / 130 + v.eco / 130), .55); want('hospital', pop / 80, .95); want('ranger', pop / 110 * (v.eco / 50) + (this.st?.deforest > .3 ? 1 : 0), .8);
+      if (S.era >= 6 && this.energy.sup < this.energy.dem * 1.08 && !S.blds.some(b => BLD[b.t].power && b.p < 1)) {
+        const F = S.flags, e = v.eco / 100, ws = { coal: (1.15 - e) * (F.pref_coal ? 2.2 : F.pref_clean ? .25 : 1) * (this.sites.coal.length ? 1 : .05) / (1 + S.climate), wind: (.2 + e) * (F.pref_clean ? 2 : 1), nuclear: (.5 + v.curio / 160) * (1.1 - e * .7) * (F.pref_nuclear ? 2.5 : 1), solar: (.5 + e * 1.4) * (F.pref_clean ? 2 : 1), fusion: 6 };
+        const c = Object.keys(ws).filter(t => this.unlocked(t) && !blocked(t)); if (c.length) { const t = this.rng.weighted(c, k => ws[k] * (bias[k] || 1)); opt.push({ t, u: 1.45 }); }
+      }
+      if (this.unlocked('launch') && !blocked('launch') && !this.count('launch')) opt.push({ t: 'launch', u: 1.7 });
+      const old = S.blds.filter(b => b.p >= 1 && b.hp >= 100 && b.lv < S.era && b.t !== 'farm' && b.t !== 'center');
+      if (old.length) { const b = old.sort((a, b) => (a.t === 'house' ? 0 : 1) - (b.t === 'house' ? 0 : 1) || a.lv - b.lv || a.id - b.id)[0]; opt.push({ t: b.t, up: b.id, u: .62 + Math.min(.4, old.length / S.blds.length * .4) + (b.t === 'house' && crowd > .84 ? .9 : 0) }); }
+      opt.sort((a, b) => b.u - a.u); return opt[0] || null;
+    }
+    construct() {
+      const S = this.S, blds = S.blds; let pw = (this.n.builder || 0) * .75 * this.M.build * this.workEff() + .3;
+      for (const b of [...blds]) if (b.gone && S.month >= b.gone) this.removeBuilding(b); // o entulho some com o tempo
+      // Consertos vêm primeiro
+      for (const b of blds) if (b.hp < 100 && b.p >= 1 && !b.gone && pw > 0) {
+        if (b.hp <= 0) { const c = this.cost(b.t === 'center' ? 'house' : b.t, .4); if (!this.canPay(c)) { S.repair = c; continue; } this.pay(c); b.hp = 5; }
+        const was = b.hp, d = Math.min(100 - b.hp, pw * 12); b.hp += d; pw -= d / 12; if (b.hp >= 100 && was < 100) this.w.mark(this.w.i(b.x, b.y));
+      }
+      for (const b of blds) if (b.p < 1 && pw > 0) {
+        const W = BLD[b.t].work * (1 + S.era * .05), d = Math.min((1 - b.p) * W, pw); b.p += d / W; pw -= d;
+        if (b.p > .999) { b.p = 1; this.pave(b); if (b.t === 'house') this.homesDirty = true; this.emit('built', { b }); if (b.t !== 'house' && b.t !== 'farm' && !S.flags['first_' + b.t]) { S.flags['first_' + b.t] = 1; this.log('good', `Primeira construção do tipo: ${this.bname(b)}.`, b.x, b.y); } }
+      }
+      const open = blds.filter(b => b.p < 1).length, max = 1 + Math.floor(S.people.length / 55);
+      if (!S.goal || S.month % 5 === 0) S.goal = this.chooseGoal();
+      for (let k = open; k < max && S.goal; k++) {
+        const c = this.goalCost(); if (!this.canPay(c)) break;
+        if (S.goal.up) { const b = this.byId.get(S.goal.up); if (b) { this.pay(c); b.lv = S.era; this.w.mark(this.w.i(b.x, b.y)); this.emit('built', { b, up: true }); } }
+        else {
+          const p = this.findSpot(S.goal.t);
+          if (!p) { this.noSpot ||= {}; this.noSpot[S.goal.t] = S.month + 36; S.goal = this.chooseGoal(); continue; }
+          this.pay(c); this.addBuilding(S.goal.t, p.x, p.y);
+        }
+        S.goal = this.chooseGoal();
+      }
+    }
+
+    /* ---------- conhecimento e eras ---------- */
+    techCost(id) { const t = TECHS[id]; return Math.round(t.cost * (1.65 + t.era * .13)); }
+    techOptions() { return TECH_LIST.filter(t => t.era <= this.S.era && !this.S.techs[t.id]); }
+    researchTick() {
+      const S = this.S, v = S.vals, n = this.n, pop = S.people.length;
+      let k = pop * .034 * (.5 + v.curio / 100) + (n.idle || 0) * .05 + (n.priest || 0) * .06 + (n.scholar || 0) * .42 * (.75 + v.curio / 200) * (S.era >= 6 ? .6 + .4 * clamp(this.energy.ratio, 0, 1) : 1);
+      k *= this.M.know * (.75 + S.happy / 240) * (.95 + v.liberty / 1000) * (this.hunger > .2 ? .4 : 1);
+      this.flow.know = k; this.avgFlow.know = (this.avgFlow.know || k) * .9 + k * .1; S.know += k;
+      if (!S.research) {
+        const o = this.techOptions();
+        if (o.length) S.research = this.rng.weighted(o, t => { let s = 1; for (const a in t.aff || {}) s += t.aff[a] * (v[a] - 40) / 35; return Math.max(.12, s) * (t.era < S.era ? 1.5 : 1) * ((KEY_TECH[t.era] || []).includes(t.id) ? 3 : 1); }).id;
+      }
+      if (S.research && S.know >= this.techCost(S.research)) {
+        const t = TECHS[S.research]; S.know -= this.techCost(t.id); S.techs[t.id] = S.month; S.research = null; this.computeMods();
+        this.log('tech', `Descoberta: ${t.name}.`, S.cx, S.cy); this.emit('tech', { t });
+      }
+      if (S.know > 4000 && !S.research) S.know = 4000;
+      if (!this.eraNeeds().length) this.advanceEra();
+    }
+    // O que falta para a próxima era (lista vazia = pronto)
+    eraNeeds() {
+      const S = this.S, o = []; if (S.era >= 9) return ['última era'];
+      const ts = TECH_LIST.filter(t => t.era === S.era), have = ts.filter(t => S.techs[t.id]).length, need = ts.length - 1;
+      if (have < need) o.push(`mais ${need - have} ${need - have > 1 ? 'descobertas' : 'descoberta'}`);
+      for (const k of KEY_TECH[S.era] || []) if (!S.techs[k]) o.push(TECHS[k].name);
+      if (S.people.length < ERAS[S.era].pop) o.push(`população de ${ERAS[S.era].pop}`);
+      if (S.stab < 30) o.push('mais estabilidade');
+      return o;
+    }
+    advanceEra() {
+      const S = this.S; S.cal0 = Math.max(S.cal, S.cal0 + this.eraYears()); S.era++; S.eraStart.push(S.month); this.byId.get(S.center).lv = S.era;
+      this.w.mark(this.w.i(S.cx, S.cy)); this.mood('happy', 8, 4); this.mood('stab', 5, 4); this.surveySites();
+      this.log('era', `${this.eraName()}: ${ERAS[S.era].intro}`, S.cx, S.cy);
+      if (S.era === 1) for (const b of S.blds) this.pave(b);
+      this.w.roadsDirty = true;
+      S.pendEra = { era: S.era, at: S.month + 4 }; if (S.era >= 4) S.pendPath = { at: S.month + 14 };
+      this.emit('era', { era: S.era });
+    }
+
+    /* ---------- calendário ----------
+       O ano avança com o progresso: a Pré-história leva milênios, a Era Digital leva décadas. Sociedades exemplares encurtam
+       um pouco a história; as paradas no tempo veem os séculos passarem. */
+    eraProgress() { const S = this.S; if (S.era >= 9) return 1; let n = 0, h = 0; for (const t of TECH_LIST) if (t.era === S.era) { n++; if (S.techs[t.id] != null) h++; } const r = S.research; if (r && TECHS[r].era === S.era) h += clamp(S.know / this.techCost(r), 0, 1); return clamp(h / (n - 1), 0, 1); }
+    eraYears() { const S = this.S, e = S.era; if (e >= 9) return 0; const d = HIST[e + 1] - HIST[e], late = S.cal0 - HIST[e] > d * .3 ? .75 : 1; return d * (1 - (e < 3 ? .012 : .12) * Math.max(0, S.q - .5) * 2) * late * (S.alien ? .3 : 1); }
+    calendarTick() {
+      const S = this.S, e = S.era, base = e >= 9 ? 1 / 12 : (HIST[e + 1] - HIST[e]) / ERA_CYCLES[e] / 12, goal = S.cal0 + this.eraYears() * this.eraProgress();
+      const r = Math.max(e >= 9 ? base : base * (S.alien ? .12 : .3), Math.min(base * 5, (goal - S.cal) * .22)); S.cal += r; S.scale += (r * 12 - S.scale) * .1;
+      const avg = Object.values(S.ills).reduce((a, b) => a + b, 0) / 6, q = clamp((Math.min(S.happy, S.stab) - 58) / 22, 0, 1) * clamp(1 - (avg - 18) / 22, 0, 1); S.q += (q - S.q) * .02;
+    }
+
+    /* ---------- gente ---------- */
+    demography() {
+      const S = this.S, rng = this.rng, v = S.vals, pop = S.people.length, house = this.housing(), fm = S.stock.food / Math.max(1, this.eat);
+      const room = clamp((house * 1.12 - pop) / (house * .12 + 1), .06, 1), food = this.hunger > 0 ? .05 : clamp(.45 + fm * .2, 0, 1.1);
+      const br = .0112 * (.4 + v.birth / 83) * room * food * (.55 + S.happy / 130) * this.M.birth * (S.era >= 7 ? .8 : 1) * (pop > 420 ? .15 : pop > 340 ? .5 : 1) * (pop < 30 ? 1.25 : 1);
+      const life = 36 + S.health * .52, born = [], dead = []; const plague = S.eff.plague ? .011 * (1.5 - S.health / 100) / (1 + (this.n.doctor || 0) / Math.max(1, pop) * 30) : 0;
+      for (const p of S.people) {
+        p.a++; const a = p.a / 12;
+        let d = .00035 * (1.6 - S.health / 100) + (a < 2 ? .0025 * (1.4 - S.health / 100) : 0) + Math.exp((a - life) / 6.5) * .006 + plague * (a < 5 || a > 55 ? 1.7 : 1);
+        if (this.hunger > .05) d += this.hunger * .03 * (a < 6 || a > 55 ? 1.8 : 1) * (1.3 - v.coop / 160);
+        if (S.eff.winter && S.stock.wood < 5) d += .004;
+        if (rng.chance(d)) dead.push(p); else if (p.s && a > 16 && a < 43 && rng.chance(br)) born.push(p);
+      }
+      if (dead.length) { const k = new Set(dead); S.people = S.people.filter(p => !k.has(p)); S.died += dead.length; if (this.hunger > .3 && dead.length > 1 && S.month - (this.lastHunger || -99) > 12) { this.lastHunger = S.month; this.log('bad', 'A fome leva os mais frágeis.'); this.mood('happy', -8, 3); } }
+      for (const m of born) { this.addPerson(0, undefined, m.h); S.born++; }
+      if (born.length) this.emit('born', { p: born[0] });
+      if (S.month % 12 === 6) {
+        if (S.happy > 62 && house - pop > 3 && fm > 3 && rng.chance(.5 - .45 * this.ill('intol'))) { const n = rng.int(2, 3 + Math.floor(S.era / 2)); for (let i = 0; i < n; i++) this.addPerson(rng.range(16, 35)); this.log('info', `${n} viajantes gostaram do lugar e ficaram.`); }
+        else if (S.happy < 30 && pop > 14) { const n = Math.ceil(pop * .05); this.lose(n, false); this.log('bad', `${n} pessoas foram embora em busca de uma vida melhor.`); }
+      }
+    }
+    lose(n, die = true) { n = Math.min(Math.round(n), this.S.people.length); for (let i = 0; i < n; i++) this.S.people.splice(Math.floor(this.rng.next() * this.S.people.length), 1); if (die) this.S.died += n; return n; }
+    assignHomes() {
+      const S = this.S, occ = new Map(), hs = S.blds.filter(b => b.t === 'house' && b.p >= 1 && b.hp > 0); for (const b of hs) occ.set(b.id, 0);
+      for (const p of S.people) { if (occ.has(p.h) && occ.get(p.h) < ERAS[this.byId.get(p.h).lv].cap + 1) occ.set(p.h, occ.get(p.h) + 1); else p.h = 0; }
+      let k = 0; for (const p of S.people) if (!p.h) { while (k < hs.length && occ.get(hs[k].id) >= ERAS[hs[k].lv].cap) k++; if (k >= hs.length) break; p.h = hs[k].id; occ.set(p.h, occ.get(p.h) + 1); }
+      this.occ = occ;
+    }
+
+    /* ---------- ambiente ---------- */
+    environment() {
+      const { S, w, rng } = this, M = this.M, v = S.vals, k = M.poll * (1.2 - v.eco / 250); let emit = 0;
+      for (const b of S.blds) {
+        if (b.p < 1 || b.hp <= 0) continue; const d = BLD[b.t]; let p = d.poll || 0;
+        if (b.t === 'workshop') p *= S.era >= 6 ? .4 + .6 * b.wk / d.slots : .06;
+        if (b.t === 'house') p = S.era >= 6 && b.lv >= 5 ? .09 : 0; if (!p) continue;
+        if (p > 0) { p *= k; emit += p; }
+        const i = w.i(b.x, b.y); w.poll[i] = clamp(w.poll[i] + p * 70, 0, 140);
+      }
+      this.emis = emit;
+      if (emit > 0 || this.hadPoll) { // espalha, dissipa e é absorvida pelas árvores
+        const P = w.poll, Q = (this.buf && this.buf.length === P.length ? this.buf : (this.buf = new Float32Array(P.length))), W = w.W, H = w.H; let any = 0;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const i = y * W + x, c = P[i], a = x ? P[i - 1] : w.wrap ? P[i + W - 1] : 0, b = x < W - 1 ? P[i + 1] : w.wrap ? P[i - W + 1] : 0, u = y ? P[i - W] : 0, d = y < H - 1 ? P[i + W] : 0;
+          let q = c + (a + b + u + d - 4 * c) * .17; q *= .95 - w.tree[i] * .014; if (q < .02) q = 0; any += q; Q[i] = q;
+          if ((q / 14 | 0) !== (c / 14 | 0)) w.mark(i);
+        }
+        w.poll = Q; this.buf = P; this.hadPoll = any > 1;
+      }
+      S.climate = clamp(S.climate + (this.fossil * k * .00018 + emit * .00002) - .00045 - (S.techs.terraforma ? .0015 : 0), 0, 3);
+      // Florestas crescem e se espalham
+      const n = Math.ceil(w.n / 100), dr = S.eff.drought ? .2 : 1;
+      for (let j = 0; j < n; j++) {
+        const i = Math.floor(rng.next() * w.n), t = w.terr[i]; if (t < T.SAND || t > T.HILL || w.bld[i] || w.road[i] || w.poll[i] > 45) continue;
+        if (w.tree[i] && w.tree[i] < 3) { if (rng.chance(.16 * dr)) { w.tree[i]++; } }
+        else if (!w.tree[i] && !w.res[i] && w.fert[i] > 45) { const x = i % w.W, y = i / w.W | 0; let s = 0; for (const [dx, dy] of D4) if (w.inb(x + dx, y + dy) && w.tree[w.i(x + dx, y + dy)] > 1) s++; if (rng.chance((.002 + .04 * s) * dr)) w.tree[i] = 1; }
+        if (t === T.DIRT && rng.chance(.03)) { w.setTerr(i, T.MEADOW); }
+      }
+      let plant = (this.n.ranger || 0) * .9 + (v.eco > 65 ? (v.eco - 65) / 35 * S.people.length * .02 : 0); while (plant > 0) { if (plant < 1 && !rng.chance(plant)) break; plant--; this.plantOne(); }
+    }
+    plantOne() { const { S, w, rng } = this; for (let t = 0; t < 12; t++) { const r = rng.range(6, 24), a = rng.range(0, 6.283), x = Math.round(S.cx + Math.cos(a) * r), y = Math.round(S.cy + Math.sin(a) * r); if (!w.inb(x, y)) continue; const i = w.i(x, y); if (w.terr[i] >= T.SAND && w.terr[i] <= T.HILL && !w.bld[i] && !w.road[i] && w.res[i] === 0 && w.tree[i] < 3) { w.tree[i]++; if (w.terr[i] === T.DIRT) w.setTerr(i, T.MEADOW); return true; } } return false; }
+    ignite(i) { const w = this.w; if (this.fire.has(i) || w.isWater(i)) return; if (!w.tree[i] && !w.bld[i]) return; this.fire.set(i, 5 + this.rng.int(0, 4)); }
+    fireStep() {
+      const { w, rng, S } = this, fight = 1 / (1 + (this.n.ranger || 0) * .12 + (this.n.guard || 0) * .04 + S.era * .05), burnt = this.burnt || (this.burnt = new Set());
+      for (const [i, t] of [...this.fire]) {
+        const x = i % w.W, y = i / w.W | 0;
+        if (w.tree[i] && rng.chance(.4)) { w.tree[i]--; w.mark(i); }
+        const b = w.bld[i] && this.byId.get(w.bld[i]); if (b && !b.gone) { burnt.add(b.id); if (this.damage(b, 12) && this.byId.has(b.id) && rng.chance(this.wreckChance(b, 'incendio')) && (this.burnLost || 0) < this.wreckCap('incendio')) { this.burnLost = (this.burnLost || 0) + 1; this.destroy(b); } }
+        if (t <= 1 || (!w.tree[i] && !b)) { this.fire.delete(i); continue; } this.fire.set(i, t - 1);
+        for (const [dx, dy] of D4) if (w.inb(x + dx, y + dy)) { const j = w.i(x + dx, y + dy), f = w.tree[j] ? .105 + w.tree[j] * .02 : w.bld[j] && !w.soft[j] ? .05 : 0; if (f && rng.chance(f * fight * (S.eff.drought ? 1.5 : 1) * (this.season === 3 ? .5 : 1))) this.ignite(j); }
+      }
+      if (!this.fire.size) { if (burnt.size) { const n = this.burnLost || 0, m = burnt.size - n; this.log('bad', `O fogo ${[n && `destruiu ${n}`, m && `danificou ${m}`].filter(Boolean).join(' e ')} ${burnt.size > 1 ? 'construções' : 'construção'}.`); } this.burnt = null; this.burnLost = 0; this.emit('fireout'); }
+    }
+    damage(b, v) { const was = b.hp; b.hp = Math.max(b.t === 'center' ? 20 : 0, b.hp - v); this.w.mark(this.w.i(b.x, b.y)); if (was > 0 && b.hp <= 0) { if (b.t === 'farm') this.removeBuilding(b); return true; } return false; }
+
+    // Chance de uma construção ser perdida de vez, conforme o desastre, a época e o tipo
+    wreckChance(b, id) { const k = WRECK[id]; return k ? clamp(k.p * 1.2 * FRAGILE[k.k][b.lv] * (STURDY[b.t] || 1) * (this.S.techs.siderurgia != null && b.lv > 5 ? .85 : 1) * (1 + .25 * this.ill('corrup')), 0, .95) : 0; }
+    // Teto de perdas por evento. Cai quando a cidade já perdeu muito há pouco tempo ou ainda é pequena.
+    wreckCap(id) { const n = this.S.blds.length, tired = clamp(1 - this.S.loss / (n * .25 + 1), .3, 1); return this.S.people.length < 20 ? 1 : Math.max(1, Math.round(n * WRECK[id].cap * tired)); }
+    destroy(b) {
+      const S = this.S; if (b.t === 'center') return false; if (b.t === 'house' && this.active('house').length <= 2) return false;
+      S.loss++; S.lost = (S.lost || 0) + 1; if (b.t === 'farm' || b.t === 'park') { this.removeBuilding(b); return true; }
+      b.hp = 0; b.gone = S.month + 30; this.w.mark(this.w.i(b.x, b.y)); return true;
+    }
+    // Para o painel de riscos: o que um desastre pode fazer com a cidade de hoje
+    exposure(id) { const k = WRECK[id]; if (!k) return null; let s = 0, n = 0; for (const b of this.S.blds) if (b.t !== 'center' && !b.gone) { s += this.wreckChance(b, id); n++; } const a = n ? s / n : 0; return { cap: this.wreckCap(id), chance: a }; }
+
+    localTrees() { const { S, w } = this; let s = 0; for (let y = Math.max(0, S.cy - 26); y <= Math.min(w.H - 1, S.cy + 26); y++) for (let x = Math.max(0, S.cx - 26); x <= Math.min(w.W - 1, S.cx + 26); x++) if ((x - S.cx) ** 2 + (y - S.cy) ** 2 <= 676) s += w.tree[w.i(x, y)]; return s; }
+
+    /* ---------- estatísticas e bem-estar ---------- */
+    stats() {
+      const { S, w } = this, pop = S.people.length; let pol = 0, n = 0;
+      for (const b of S.blds) { pol += w.poll[w.i(b.x, b.y)]; n++; }
+      if (S.month % 6 === 0 || this.treeNow == null) this.treeNow = this.localTrees();
+      const cov = (t, per) => { let k = 0; for (const b of S.blds) if (b.t === t && b.p >= 1 && b.hp > 0) k += BLD[t].slots ? .3 + .7 * b.wk / BLD[t].slots : 1; return clamp(k * per / Math.max(12, pop), 0, 1); };
+      this.st = { pop, happy: S.happy, stab: S.stab, health: S.health, foodMonths: S.stock.food / Math.max(1, this.eat || this.consumption()), poll: n ? pol / n : 0, deforest: clamp(1 - this.treeNow / S.trees0, 0, 1), house: this.housing(), cov: { temple: cov('temple', 60), park: cov('park', 80), market: cov('market', 80), monument: cov('monument', 130), hospital: cov('hospital', 80), guard: cov('barracks', 75), school: cov('school', 50) }, fit: this.fit(GOVS[S.gov].lean) };
+      this.st.defense = ((this.n?.guard || 0) * 2.2 + pop * .12 * (.3 + S.vals.milit / 70)) * this.M.defense * (1 + S.era * .12);
+      return this.st;
+    }
+    /* ---------- mazelas ---------- */
+    illsTick() {
+      const { S, st } = this, v = S.vals, c = st.cov, I = S.ills, g = GOVS[S.gov].ills, p = PATHS[S.path].ills, ten = clamp((S.month - (S.govHist.at(-1)?.m || 0)) / 12 / 6, 0, 10), W = {};
+      const sad = 52 - S.happy, set = (k, list) => { W[k] = [['Propensão do povo', S.tend[k] * .62], ['Governo', g[k] || 0], ['Caminho da sociedade', p[k] || 0], ...list]; const t = clamp(W[k].reduce((a, x) => a + x[1], 0), 2 + S.tend[k] * .13, 100); I[k] += (t - I[k]) * .045; };
+      set('crime', [['Desigualdade', I.inequal * .22], ['Vícios', I.vice * .12], ['Corrupção', I.corrup * .1], ['Humor do povo', sad * .3], ['Fome', this.hunger * 22], ['Tamanho da cidade', st.pop / 40], ['Guardas', -c.guard * 13], ['Cooperação', -(v.coop - 50) * .1]]);
+      set('corrup', [['Tempo no poder', ten], ['Desigualdade', I.inequal * .12], ['Tamanho do governo', st.pop / 34], ['Liberdade', -(v.liberty - 50) * .13], ['Escolas', -c.school * 7], ['Cooperação', -(v.coop - 50) * .08]]);
+      set('inequal', [['Cooperação', -(v.coop - 50) * .36], ['Mercados', c.market * 7], ['Corrupção', I.corrup * .16], ['Vida urbana', S.era * 1.1], ['Escolas e hospitais', -(c.school + c.hospital) * 4]]);
+      set('intol', [['Liberdade', -(v.liberty - 50) * .22], ['Curiosidade', -(v.curio - 50) * .12], ['Fanatismo', I.fanat * .15], ['Medo do crime', I.crime * .1], ['Epidemia', S.eff.plague ? 10 : 0], ['Combatividade', (v.milit - 40) * .1], ['Escolas', -c.school * 8]]);
+      set('fanat', [['Espiritualidade', (v.faith - 50) * .26], ['Curiosidade', -(v.curio - 50) * .15], ['Intolerância', I.intol * .15], ['Instabilidade', (50 - S.stab) * .18], ['Escolas', -c.school * 9]]);
+      set('vice', [['Humor do povo', sad * .3], ['Ritmo de trabalho', (v.work - 50) * .12], ['Desigualdade', I.inequal * .12], ['Vida urbana', S.era * .8], ['Jardins e templos', -(c.park + c.temple) * 5], ['Hospitais', -c.hospital * 6]]);
+      const leak = .012 * this.ill('crime') + .016 * this.ill('corrup'); if (leak) for (const r in S.stock) S.stock[r] *= 1 - leak; this.leak = leak; this.whyIll = W; S.loss *= .985;
+    }
+    wellbeing() {
+      const { S, st, M } = this, v = S.vals, c = st.cov, crowd = Math.max(0, st.pop / st.house - 1), H = [], K = [], Q = [], starve = this.hunger;
+      const h = (n, x) => H.push([n, x]), k = (n, x) => K.push([n, x]), q = (n, x) => Q.push([n, x]);
+      h('Base', 46); if (S.era) h('Expectativas da época', -S.era * 2.7); h('Governo e saberes', M.happy); h('Comida', starve > 0 ? -30 * starve - 8 : st.foodMonths > 3 ? 7 : st.foodMonths > 1 ? 2 : -5); h('Moradia', crowd ? -crowd * 45 : 4);
+      h('Cultura e praças', c.temple * 4 * (.4 + v.faith / 80) + c.park * 6 + c.market * 4 + c.monument * 4); h('Poluição', -st.poll * .4); h('Ritmo de trabalho', -(v.work - 50) * .17); h('Liberdade', (v.liberty - 50) * .07); h('Afinidade com o governo', st.fit * 11);
+      h('Acontecimentos', this.moodSum('happy')); if (S.era >= 6) h('Energia', this.energy.ratio < .95 ? -(1 - this.energy.ratio) * 14 : 2); h('Saúde', (S.health - 55) * .1); const I = this.ill; h('Criminalidade', -15 * I('crime')); h('Desigualdade', -13 * I('inequal')); h('Intolerância', -7 * I('intol')); h('Corrupção', -6 * I('corrup'));
+      k('Base', 48); if (S.era) k('Vida mais complexa', -S.era * 1.9); k('Governo e saberes', M.stab); k('Alegria do povo', (S.happy - 50) * .5); k('Cooperação', (v.coop - 50) * .12); k('Fé comum', c.temple * 7 * (.3 + v.faith / 75)); k('Guardas', c.guard * 5); k('Afinidade com o governo', st.fit * 13); k('Espírito livre', -(v.liberty - 50) * .08); k('Tamanho da sociedade', -st.pop / 38); k('Acontecimentos', this.moodSum('stab')); if (c.monument) k('Monumentos', c.monument * 4); k('Corrupção', -14 * I('corrup')); k('Criminalidade', -9 * I('crime')); k('Desigualdade', -11 * I('inequal')); k('Fanatismo', -9 * I('fanat'));
+      q('Base', 50); if (S.era) q('Doenças da época', -S.era * 3.4); q('Saberes e governo', M.health); q('Alimentação', starve > 0 ? -32 * starve - 6 : 5); q('Poluição', -st.poll * .6); q('Hospitais', c.hospital * 13); q('Densidade', -Math.min(16, st.pop / 22) - crowd * 18); q('Ritmo de trabalho', -(v.work - 50) * .11); if (S.climate > .5) q('Clima alterado', -(S.climate - .5) * 8); q('Vícios', -13 * I('vice')); q('Violência', -5 * I('crime'));
+      const sum = a => { const t = a.reduce((s, x) => s + x[1], 0); return clamp(t > 68 ? 68 + (t - 68) * .5 : t, 0, 100); };
+      S.happy += (sum(H) - S.happy) * .1; S.stab += (sum(K) - S.stab) * .09; S.health += (sum(Q) - S.health) * .08;
+      this.why = { happy: H, stab: K, health: Q };
+    }
+    yearly() {
+      const S = this.S, st = this.st; S.hist.push([this.year - 1, st.pop, Math.round(S.happy), Math.round(S.stab), Math.round(st.poll * 10) / 10, Math.round((1 - st.deforest) * 100), Math.round(this.avgFlow.know * 10) / 10, Math.round(S.climate * 100) / 100]);
+      if (S.hist.length > 1200) S.hist = S.hist.filter((_, i) => i % 2);
+      S.hist.at(-1).push(...Object.keys(ILLS).map(k => Math.round(S.ills[k]))); S.cals.push(Math.round(S.cal)); if (S.era) this.pave(this.rng.pick(S.blds.filter(b => b.p >= 1 && b.hp > 0)));
+      S.yearPop.push(st.pop); if (S.yearPop.length > 10) S.yearPop.shift();
+      const mx = Math.max(...S.yearPop); if (mx > 30 && st.pop < mx * .5 && !S.mods.some(m => m.n === 'Idade das trevas')) { S.mods.push({ n: 'Idade das trevas', mods: { know: -.4, build: -.15 }, until: S.month + 180 }); this.log('bad', 'Tanta gente se foi que saberes inteiros se perderam. Começa uma idade das trevas.'); S.know *= .3; if (S.era >= 6 && S.path !== 'apoc') S.pendPath = { at: S.month + 6, apoc: true }; }
+      this.emit('year');
+    }
+
+    /* ---------- desastres ---------- */
+    // Riscos atuais: p = chance por ano. "cause" explica o porquê ao jogador.
+    risks() {
+      const { S, w, st } = this, d = st.deforest, o = [], era = S.era, k = S.disasters / 50, pc = x => Math.round(x * 100) + '%';
+      const add = (id, name, kind, p, cause) => { p = clamp(p * k, 0, .9); if (p > .0015) o.push({ id, name, kind, p, cause }); };
+      if (!this.geo || this.geo.v !== w.version) { let hill = 0, peak = -1, sea = 0; for (let y = -16; y <= 16; y++) for (let x = -16; x <= 16; x++) { const X = S.cx + x, Y = S.cy + y; if (!w.inb(X, Y)) continue; const t = w.terr[w.i(X, Y)]; if (t >= T.HILL && t !== T.VOID) hill++; if (t === T.DEEP) sea++; } for (let i = 0; i < w.n; i++) if (w.terr[i] === T.PEAK && (w.form !== 'plana' || w.place(i % w.W, i / w.W | 0).r < .88)) { peak = i; if (Math.hypot(i % w.W - S.cx, (i / w.W | 0) - S.cy) < 30) break; } this.geo = { v: w.version, hill, peak, sea }; }
+      const g = this.geo, farms = this.count('farm'), pop = st.pop, C = S.climate;
+      add('seca', 'Seca', 'natural', .035 + d * .03 + C * .04, C > .4 ? 'O clima mais quente espanta a chuva' : d > .3 ? 'Menos floresta, menos chuva' : 'Ciclo natural das chuvas');
+      add('enchente', 'Enchente', 'natural', (this.sea > 8 ? .028 : 0) * (1 + d * 2 + C), d > .25 ? `Sem árvores, o solo não segura a água (${pc(d)} da mata se foi)` : 'Moradias perto da água');
+      add('terremoto', 'Terremoto', 'natural', .008 + g.hill / 1000 * .035, g.hill > 60 ? 'Terreno montanhoso' : 'Movimento das placas');
+      if (g.peak >= 0) add('vulcao', 'Erupção vulcânica', 'natural', .006, 'Um dos picos nunca dormiu de verdade');
+      add('tempestade', 'Tornado', 'natural', .022 + C * .035, C > .4 ? 'Ar quente alimenta tempestades' : 'Estação dos ventos');
+      add('incendio', 'Incêndio florestal', 'natural', .025 + (S.eff.drought ? .12 : 0) + C * .04, S.eff.drought ? 'A mata está seca' : 'Raios e descuidos');
+      if (pop > 22) add('epidemia', 'Epidemia', 'natural', .012 + pop / 9000 + (70 - S.health) / 900, S.health < 50 ? 'Saúde fraca e muita gente junta' : 'Muita gente junta');
+      add('inverno', 'Inverno rigoroso', 'natural', .035 * (1.6 - w.temp[w.i(S.cx, S.cy)] / 160), 'Ventos do norte');
+      add('meteoro', 'Queda de meteoro', 'natural', .0024, 'Acaso cósmico');
+      if (g.sea > 70) add('tsunami', 'Tsunami', 'natural', .006, 'Costa aberta ao mar profundo');
+      if (era >= 1 && era <= 5) add('saque', 'Ataque de saqueadores', 'humano', .05 * clamp(1.5 - st.defense / (14 + pop * .35), .15, 1.5), st.defense < 10 + pop * .25 ? 'Defesa fraca e celeiros cheios' : 'Fronteiras inquietas');
+      if (farms > 5) add('praga', 'Praga nas plantações', 'consequencia', (farms / 260 + d * .05) * (S.techs.rotacao ? .6 : 1) * (S.techs.genetica ? .5 : 1), 'Muitas plantações iguais e pouca mata em volta');
+      if (d > .2 && g.hill > 6) add('deslizamento', 'Deslizamento de terra', 'consequencia', (d - .2) * .16, `Encostas sem raízes (${pc(d)} da mata se foi)`);
+      if (d > .28) add('deserto', 'Desertificação', 'consequencia', (d - .28) * .22, `Solo exposto (${pc(d)} da mata se foi)`);
+      if (S.fish < .3 && this.count('dock')) add('peixe', 'Colapso da pesca', 'consequencia', (.3 - S.fish) * .9, 'Pescamos mais do que o mar repõe');
+      if (st.poll > 9) add('smog', 'Nevoeiro tóxico', 'consequencia', (st.poll - 9) * .011, `Poluição do ar em ${Math.round(st.poll)}`);
+      if (st.poll > 7) add('acida', 'Chuva ácida', 'consequencia', (st.poll - 7) * .009, `Poluição do ar em ${Math.round(st.poll)}`);
+      if (C > .35) add('calor', 'Onda de calor', 'consequencia', (C - .35) * .13, `Planeta ${C.toFixed(1).replace('.', ',')} °C mais quente`);
+      if (C > .8) add('mar', 'Avanço do mar', 'consequencia', (C - .8) * .05, `Planeta ${C.toFixed(1).replace('.', ',')} °C mais quente`);
+      const I = S.ills, rage = (I.crime + I.inequal) / 2; if (era >= 2 && rage > 36) add('motim', 'Motim', 'consequencia', (rage - 36) * .005 + (S.stab < 40 ? .05 : 0), `Crime em ${Math.round(I.crime)} e desigualdade em ${Math.round(I.inequal)}`);
+      if (era >= 4 && I.fanat > 42) add('atentado', 'Atentado', 'consequencia', (I.fanat - 42) * .004, `Fanatismo em ${Math.round(I.fanat)}`);
+      const nk = this.active('nuclear'); if (nk.length) { const staff = nk.reduce((s, b) => s + b.wk / BLD.nuclear.slots, 0) / nk.length; add('nuclear', 'Acidente nuclear', 'consequencia', nk.length * .0035 * (1 + 1.5 * this.ill('corrup')) * clamp(2.1 - S.stab / 45, .3, 2) * (2 - staff), staff < .7 ? 'Usinas sem equipe completa' : S.stab < 45 ? 'Instabilidade descuida da manutenção' : 'Usinas em operação'); }
+      return o.sort((a, b) => b.p - a.p);
+    }
+    disasters() {
+      const S = this.S; if (S.month < 40 || !S.disasters || S.month - S.lastDis < 34) return;
+      for (const r of this.risks()) if (this.rng.chance(r.p / 12)) { if (this.strike(r.id, null, r)) return; }
+    }
+    near(r, f) { const { S, w } = this, o = []; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const X = S.cx + x, Y = S.cy + y; if (w.inb(X, Y) && x * x + y * y <= r * r) { const i = w.i(X, Y); if (f(i)) o.push(i); } } return o; }
+    hitBuildings(id, list, dmg, killP) {
+      let hit = 0, lost = 0, dead = 0; const cap = this.wreckCap(id), all = list.filter(b => !b.gone); for (let i = all.length - 1; i > 0; i--) { const j = this.rng.int(0, i); [all[i], all[j]] = [all[j], all[i]]; }
+      for (const b of all) {
+        const occ = b.t === 'house' ? this.occ?.get(b.id) || 0 : 0, gone = lost < cap && this.rng.chance(this.wreckChance(b, id)) && this.destroy(b);
+        if (gone) { lost++; dead += occ * Math.min(.6, killP * 1.4); continue; }
+        if (b.p < 1) { b.p = Math.max(0, b.p - .4); continue; } hit++; const v = this.rng.range(dmg * .5, dmg * 1.3); this.damage(b, v); dead += occ * killP * v / 100;
+      }
+      return { hit, lost, dead: this.lose(dead) };
+    }
+    breakRoads(x, y, r, p) { const w = this.w; for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) if (w.inb(x + j, y + k) && Math.hypot(j, k) <= r) { const i = w.i(x + j, y + k); if (w.road[i] && this.rng.chance(p)) { w.road[i] = 0; for (const [a, b] of D4) if (w.inb(x + j + a, y + k + b)) w.mark(w.i(x + j + a, y + k + b)); w.mark(i); } } }
+    touching(b, f) { const s = BLD[b.t].size, w = this.w; for (let y = b.y - 2; y < b.y + s + 2; y++) for (let x = b.x - 2; x < b.x + s + 2; x++) if (w.inb(x, y) && f(w.i(x, y))) return true; return false; }
+    // Aplica um desastre. at = {x,y} quando o jogador escolhe o lugar.
+    strike(id, at, info) {
+      const { S, w, rng, st } = this, W = w.W, res = 1 / (1 + S.era * .07), say = []; let x = at?.x ?? S.cx, y = at?.y ?? S.cy, name = info?.name, r = 0;
+      const tell = h => { if (h.lost) say.push(`${h.lost} ${h.lost > 1 ? 'construções destruídas' : 'construção destruída'}`); if (h.hit) say.push(h.lost ? `${h.hit} ${h.hit > 1 ? 'danificadas' : 'danificada'}` : `${h.hit} ${h.hit > 1 ? 'construções danificadas' : 'construção danificada'}`); if (h.dead) say.push(`${h.dead} ${h.dead > 1 ? 'mortes' : 'morte'}`); };
+      const around = (R0) => S.blds.filter(b => Math.hypot(b.x + .5 - x, b.y + .5 - y) <= R0);
+      switch (id) {
+        case 'seca': S.eff.drought = rng.int(8, 16); say.push('as colheitas vão render metade'); break;
+        case 'enchente': { const l = S.blds.filter(b => this.touching(b, i => w.isWater(i))); if (!l.length && !at) return false; tell(this.hitBuildings(id, l.filter(() => rng.chance(.7)), 55 * res, .12)); S.stock.food *= .85; for (const b of l) if (b.t === 'farm') for (const i of [w.i(b.x, b.y), w.i(b.x + 1, b.y + 1)]) w.fert[i] = Math.min(255, w.fert[i] + 25); say.push('o lodo deixou o solo mais fértil'); break; }
+        case 'terremoto': if (!at) { x += rng.int(-8, 8); y += rng.int(-8, 8); } r = 13; tell(this.hitBuildings(id, around(r).filter(() => rng.chance(.5)), 70 * res, .2)); this.breakRoads(x, y, r, .08); break;
+        case 'vulcao': { const p = at ? w.i(x, y) : this.geo.peak; x = p % W; y = p / W | 0; r = 6; for (let j = -7; j <= 7; j++) for (let k = -7; k <= 7; k++) { if (!w.inb(x + j, y + k)) continue; const i = w.i(x + j, y + k), q = Math.hypot(j, k) + rng.next() * 2.5; if (w.isWater(i)) continue; if (q < 5) { w.tree[i] = 0; w.res[i] = 0; if (w.terr[i] < T.HILL) w.setTerr(i, T.DIRT); w.mark(i); } else if (q < 7) this.ignite(i); if (q < 9 && w.terr[i] < T.MOUNTAIN) w.fert[i] = Math.min(255, w.fert[i] + 70); } tell(this.hitBuildings(id, around(7), 110, .4)); this.mood('happy', -4, 2); say.push('as cinzas vão adubar a terra'); break; }
+        case 'tempestade': { if (!at) { x = S.cx + rng.int(-9, 9); y = S.cy + rng.int(-9, 9); } const a = rng.range(0, 6.28), l = S.blds.filter(b => { const dx = b.x - x, dy = b.y - y; return Math.abs(dx * Math.sin(a) - dy * Math.cos(a)) < 2.4 && Math.hypot(dx, dy) < 13; }); for (let t = -12; t < 12; t += .6) { const i0 = Math.round(x + Math.cos(a) * t), j0 = Math.round(y + Math.sin(a) * t); if (w.inb(i0, j0)) { const i = w.i(i0, j0); if (w.tree[i]) { w.tree[i]--; w.mark(i); } } } tell(this.hitBuildings(id, l, 65 * res, .14)); r = a; break; }
+        case 'incendio': { let i; if (at) i = w.i(x, y); else { const c = this.near(17, i => w.tree[i] > 1); if (!c.length) return false; i = rng.pick(c); } x = i % W; y = i / W | 0; this.ignite(i); for (const [dx, dy] of D4) if (w.inb(x + dx, y + dy)) this.ignite(w.i(x + dx, y + dy)); if (!this.fire.size) return false; say.push('as chamas correm com o vento'); break; }
+        case 'epidemia': S.eff.plague = rng.int(5, 10); say.push(this.count('hospital') ? 'os hospitais abrem todos os leitos' : 'ninguém sabe bem o que fazer'); break;
+        case 'inverno': S.eff.winter = rng.int(4, 7); say.push(S.stock.wood < 20 ? 'falta lenha para todos' : 'a lenha guardada ajuda'); break;
+        case 'meteoro': { if (!at) { x = clamp(S.cx + rng.int(-22, 22), 5, W - 6); y = clamp(S.cy + rng.int(-22, 22), 5, w.H - 6); } if (w.terr[w.i(x, y)] === T.VOID) return false; r = 4; for (let j = -5; j <= 5; j++) for (let k = -5; k <= 5; k++) { if (!w.inb(x + j, y + k)) continue; const i = w.i(x + j, y + k), q = Math.hypot(j, k); if (w.isWater(i)) continue; if (q < 3.4) { w.tree[i] = 0; w.road[i] = 0; w.setTerr(i, T.DIRT); w.mark(i); if (q < 1.6 && !w.bld[i]) { w.res[i] = R.ORE; w.amt[i] = 240; } } else this.ignite(i); } tell(this.hitBuildings(id, around(4.5), 130, .5)); say.push('há metal raro na cratera'); break; }
+        case 'tsunami': { const l = S.blds.filter(b => { for (let j = -4; j <= 5; j++) for (let k = -4; k <= 5; k++) if (w.inb(b.x + j, b.y + k) && w.terr[w.i(b.x + j, b.y + k)] <= T.SHALLOW) return true; return false; }); tell(this.hitBuildings(id, l, 85 * res, .25)); for (const i of this.near(20, i => w.tree[i] > 0 && rng.chance(.5) && D4.some(([a, b]) => w.inb(i % W + a, (i / W | 0) + b) && w.isWater(w.i(i % W + a, (i / W | 0) + b))))) { w.tree[i] = 0; w.mark(i); } break; }
+        case 'saque': { const f = (6 + st.pop * .28) * rng.range(.5, 1.5); if (st.defense >= f) { this.mood('stab', 7, 4); this.log('good', 'Saqueadores atacaram e foram rechaçados. A cidade comemora.', x, y); this.emit('fx', { id, x, y, name, win: true }); S.lastDis = S.month; return true; } const k = clamp((f - st.defense) / f, .15, .7); S.stock.food *= 1 - k * .7; for (const q of MAT) S.stock[q] *= 1 - k * .5; tell(this.hitBuildings(id, S.blds.filter(b => b.t !== 'farm' && rng.chance(k * .25)), 50, .15)); say.push('levaram parte dos estoques'); S.vals.milit = clamp(S.vals.milit + 4, 0, 100); break; }
+        case 'praga': S.eff.pest = rng.int(6, 12); S.stock.food *= .7; say.push('parte dos celeiros se perdeu'); break;
+        case 'deslizamento': { const l = S.blds.filter(b => this.touching(b, i => w.terr[i] >= T.HILL && !w.tree[i])); if (!l.length) return false; const b = rng.pick(l); x = b.x; y = b.y; r = 4; tell(this.hitBuildings(id, around(4), 85, .3)); break; }
+        case 'deserto': { const c = this.near(20, i => w.terr[i] >= T.MEADOW && w.terr[i] <= T.GRASS && !w.tree[i]); if (c.length < 5) return false; const s = rng.pick(c); x = s % W; y = s / W | 0; let n = 0; for (const i of c) if (Math.hypot(i % W - x, (i / W | 0) - y) < 5 + rng.next() * 2) { w.setTerr(i, w.terr[i] === T.GRASS ? T.MEADOW : T.DIRT); w.fert[i] *= .6; n++; } say.push('o solo ficou mais pobre'); break; }
+        case 'peixe': S.eff.nofish = 48; say.push('as redes voltam vazias por anos'); break;
+        case 'smog': S.eff.smog = 8; S.health = Math.max(5, S.health - 12); this.mood('happy', -9, 3); { const n = this.lose(st.pop * .012); if (n) say.push(`${n} ${n > 1 ? 'mortes' : 'morte'}`); } say.push('mal se vê o outro lado da rua'); break;
+        case 'acida': { S.eff.acid = 5; let n = 0; for (const i of this.near(26, i => w.tree[i] > 0)) if (rng.chance(.16)) { w.tree[i]--; w.mark(i); n++; } for (const b of S.blds) if (b.t === 'farm') { w.fert[w.i(b.x, b.y)] *= .85; w.fert[w.i(b.x + 1, b.y + 1)] *= .85; } say.push(`${n} árvores queimadas pela chuva`); break; }
+        case 'calor': S.eff.heat = 6; S.eff.drought = Math.max(S.eff.drought || 0, 7); { const o = S.people.filter(p => p.a > 60 * 12 && rng.chance(.12)); S.people = S.people.filter(p => !o.includes(p)); S.died += o.length; if (o.length) say.push(`${o.length} ${o.length > 1 ? 'idosos morreram' : 'idoso morreu'}`); } say.push('os rios baixam'); break;
+        case 'mar': { const c = []; for (let i = 0; i < w.n; i++) if (w.terr[i] >= T.SAND && w.terr[i] <= T.SWAMP) { const X = i % W, Y = i / W | 0; if (D4.some(([a, b]) => w.inb(X + a, Y + b) && w.isWater(w.i(X + a, Y + b))) && (w.terr[i] === T.SAND ? rng.chance(.4) : rng.chance(.1))) c.push(i); } let n = 0; const cap = this.wreckCap('mar'); for (const i of c) { const b = w.bld[i] && this.byId.get(w.bld[i]); if (b) { if (b.t === 'center' || n >= cap) continue; this.removeBuilding(b); S.loss++; S.lost = (S.lost || 0) + 1; n++; } w.road[i] = 0; w.setTerr(i, T.SHALLOW); } this.reach = null; if (n) say.push(`${n} ${n > 1 ? 'construções submersas' : 'construção submersa'}`); say.push('a linha da costa mudou'); break; }
+        case 'nuclear': { const l = this.active('nuclear'); if (!l.length) return false; const b = rng.pick(l); x = b.x; y = b.y; r = 6; for (let j = -6; j <= 6; j++) for (let k = -6; k <= 6; k++) if (w.inb(x + j, y + k) && Math.hypot(j, k) < 6) { const i = w.i(x + j, y + k); w.poll[i] = 140; if (w.tree[i]) w.tree[i]--; w.fert[i] *= .5; w.mark(i); } this.hadPoll = true; tell(this.hitBuildings(id, around(5).filter(q => q !== b), 90, .25)); if (this.byId.has(b.id)) this.removeBuilding(b); this.mood('stab', -14, 6); S.vals.eco = clamp(S.vals.eco + 10, 0, 100); break; }
+        case 'motim': tell(this.hitBuildings(id, S.blds.filter(b => ['market', 'center', 'barracks', 'workshop', 'granary', 'monument'].includes(b.t) ? rng.chance(.5) : b.t !== 'farm' && rng.chance(.06)), 55, .06)); for (const r in S.stock) S.stock[r] *= .88; this.mood('stab', -8, 3); S.ills.inequal = Math.max(0, S.ills.inequal - 6); say.push('a cidade amanhece em silêncio'); break;
+        case 'atentado': { const l = S.blds.filter(b => ['temple', 'school', 'market', 'center', 'monument'].includes(b.t) && b.p >= 1 && b.hp > 0); if (!l.length) return false; const b = rng.pick(l); x = b.x; y = b.y; r = 3; tell(this.hitBuildings(id, around(3), 75, .25)); this.mood('stab', -6, 3); S.ills.intol = clamp(S.ills.intol + 4, 0, 100); break; }
+        default: return false;
+      }
+      name ||= DIS_NAME[id]; S.lastDis = S.month; S.disCount[id] = (S.disCount[id] || 0) + 1; this.mood('happy', -6, 2.5); this.mood('stab', st.stab > 55 ? 2 : -5, 2);
+      this.reach = id === 'meteoro' || id === 'vulcao' ? null : this.reach; if (info?.kind === 'consequencia' && S.vals.eco < 80) S.vals.eco = clamp(S.vals.eco + 2, 0, 100);
+      const sum = say.join(', ') || 'por sorte, pouco se perdeu', text = `${name}! ${sum[0].toUpperCase()}${sum.slice(1)}.`; this.log('bad', text, x, y);
+      this.emit('fx', { id, x, y, r, name, text, cause: info?.cause, kind: info?.kind || 'divino' }); return true;
+    }
+
+    /* ---------- decisões ---------- */
+    politics() {
+      const S = this.S, rng = this.rng; if (S.pending || S.over === 'extinto' || S.people.length < 4) return;
+      S.lowStab = S.stab < 33 ? S.lowStab + 1 : Math.max(0, S.lowStab - 2);
+      if (S.month >= 30 && S.gov === 'bando' && !S.pendEra) return this.ask({ type: 'gov', era: S.era });
+      if (S.ship >= 1 && !S.flags.launched) return this.ask({ type: 'destiny' });
+      if (S.pendEra && S.month >= S.pendEra.at) { const e = S.pendEra.era; S.pendEra = null; return this.ask({ type: 'gov', era: e }); }
+      if (S.pendPath && S.month >= S.pendPath.at) { const a = S.pendPath.apoc; S.pendPath = null; return this.ask({ type: 'path', apoc: a }); }
+      if (S.lowStab > 30 && S.gov !== 'bando' && rng.chance(.12)) { S.lowStab = 0; this.log('bad', `O povo se levanta contra: ${GOVS[S.gov].name}.`, S.cx, S.cy); return this.ask({ type: 'gov', era: S.era, revolt: true }); }
+      const l = this.active('launch'); if (l.length && !S.flags.launched && S.stock.metal > 4) { const k = this.n.astro || 0; S.stock.metal -= Math.min(3, k * .3); S.ship = Math.min(1, S.ship + k * .0009 * (.5 + .5 * clamp(this.energy.ratio, 0, 1)) * this.M.build ** .5); }
+      const urgent = DILEMMAS.find(d => d.urgent && this.dilOk(d)); if (urgent && rng.chance(.25)) return this.ask({ type: 'dil', id: urgent.id });
+      if (S.month >= S.nextDil) { const o = DILEMMAS.filter(d => !d.urgent && this.dilOk(d)); S.nextDil = S.month + rng.int(80, 150); if (o.length) return this.ask({ type: 'dil', id: rng.weighted(o, d => d.first ? 4 : d.alien ? 1.5 : 1).id }); }
+    }
+    dilOk(d) { const S = this.S, last = S.dil[d.id]; if (S.era < d.min || S.era > d.max || (d.form && d.form !== this.w.form)) return false; if (last != null && (!d.repeat || S.month - last < d.repeat * 12)) return false; return !d.when || !!d.when(S, this.st); }
+    govFit(id) { const g = GOVS[id]; let f = this.fit(g.lean); for (const k in g.pull) f += g.pull[k] * (this.S.ills[k] - 34) / 60; return f; }
+    govPool() { const S = this.S; return Object.values(GOVS).filter(g => g.id !== 'bando' && g.id !== S.gov && g.min <= S.era && g.max >= S.era).map(g => g.id); }
+    // As correntes com mais força na assembleia; as demais existem, mas quase sem apoio
+    currents() { const ids = [], cat = {}; let pool = this.govPool(); while (ids.length < 5 && pool.length) { const g = this.rng.weighted(pool, k => Math.exp(this.govFit(k) * 5)); ids.push(g); cat[GOVS[g].cat] = (cat[GOVS[g].cat] || 0) + 1; pool = pool.filter(k => k !== g && (this.S.era < 1 || (cat[GOVS[k].cat] || 0) < 2)); } return ids; }
+    // O jogador pode propor uma reforma fora das viradas de era
+    reformWait() { return Math.max(0, Math.ceil((240 - (this.S.month - this.S.lastReform)) / 12)); }
+    reform() { const S = this.S; if (S.pending || S.over || S.gov === 'bando' || this.reformWait()) return false; S.lastReform = S.month; this.mood('stab', -7, 3); this.ask({ type: 'gov', era: S.era, reform: true }); return true; }
+    visit() { const S = this.S; if (S.pending || S.over || S.dil.alien != null || S.era > 8) return false; this.ask({ type: 'dil', id: 'alien' }); return true; }
+    ask(p) { if (p.type === 'gov') p.ids = this.currents(); if (p.type === 'dil' && p.id === 'alien') this.emit('fx', { id: 'ovni', x: this.S.cx, y: this.S.cy, good: true }); this.S.pending = p; if (this.S.auto) { const v = this.decision(); this.choose(this.rng.weighted(v.opts, o => o.lean).i); return; } this.emit('decision'); }
+    // Monta a decisão pendente para a interface, com a tendência do povo para cada opção.
+    decision() {
+      const S = this.S, p = S.pending; if (!p) return null; let o;
+      if (p.type === 'gov') {
+        const c = ERA_CHOICES[p.era], ids = p.ids ||= this.currents(), mk = g => ({ gov: g, t: GOVS[g].name, d: GOVS[g].desc, mods: GOVS[g].mods, ills: GOVS[g].ills, l: GOVS[g].lean }), opts = ids.map(mk);
+        if (S.gov !== 'bando' && !p.revolt) opts.push({ keep: true, ills: GOVS[S.gov].ills, gov: S.gov, t: `Manter: ${GOVS[S.gov].name}`, d: this.govAge() ? 'Este governo já passou do seu tempo: −4 de estabilidade por era de atraso.' : 'O povo conhece, e o que se conhece assusta menos.', mods: GOVS[S.gov].mods, l: GOVS[S.gov].lean });
+        for (const g of this.govPool()) if (!ids.includes(g)) opts.push({ ...mk(g), more: true });
+        o = { kind: p.revolt ? 'Revolta' : p.reform ? 'Reforma' : 'Decisão do povo', title: p.revolt ? 'O povo tomou as ruas' : p.reform ? 'Hora de mudar?' : c.title, text: p.revolt ? `${GOVS[S.gov].name} perdeu a confiança de todos. Algo novo precisa nascer hoje.` : p.reform ? 'Uma proposta de reforma chegou à assembleia. Todos têm uma opinião e quase ninguém tem pressa.' : c.text, opts };
+      } else if (p.type === 'path') {
+        const P = PATHS[S.path], opts = [{ path: S.path, keep: true, t: S.path === 'classico' ? 'Seguir o rumo histórico' : `Continuar: ${P.name}`, d: P.desc, mods: P.mods, ills: P.ills, l: P.lean }];
+        for (const q of Object.values(PATHS)) if (q.id !== S.path && (p.apoc ? q.id === 'apoc' : !q.special && q.id !== 'classico' && q.from <= S.era)) { const ok = p.apoc || q.req(this); if (ok || q.from === S.era) opts.push({ path: q.id, t: q.name, sub: q.style, d: q.desc, mods: q.mods, ills: q.ills, l: q.lean, lock: ok ? null : q.reqText }); }
+        if (S.path !== 'classico' && !p.apoc) opts.push({ path: 'classico', t: 'Voltar ao rumo histórico', d: PATHS.classico.desc, mods: {}, ills: {}, l: {} });
+        o = { kind: 'Encruzilhada', title: p.apoc ? 'Das cinzas, o quê?' : 'Que futuro é este?', text: p.apoc ? 'Metade da cidade se foi. Os que ficaram olham para as ruínas e decidem o que reconstruir.' : 'A história não tem um caminho só. Inventores, sonhadores e oportunistas mostram outros mundos possíveis.', opts };
+      } else { const d = p.type === 'destiny' ? DESTINY : DILEMMAS.find(d => d.id === p.id); o = { kind: p.type === 'destiny' ? 'Destino' : 'Dilema', title: d.title, text: d.text, opts: d.opts.map(q => ({ t: q.t, d: q.d, eff: q.eff, l: q.lean, end: q.end })) }; }
+      let s = 0; for (const q of o.opts) { q.lean = q.more || q.lock ? 0 : Math.exp((q.gov ? this.govFit(q.gov) : this.fit(q.l)) * 2.8) * (q.path && q.keep && !p.apoc ? 2.2 - this.S.vals.curio / 70 : 1) * (q.keep && q.gov ? (.45 + S.stab / 130) / (1 + this.govAge()) : 1); s += q.lean; } o.opts.forEach((q, i) => { q.lean /= s; q.i = i; });
+      return o;
+    }
+    choose(i) {
+      const S = this.S, p = S.pending, v = this.decision(), o = v?.opts[i]; if (!o || o.lock) return; S.pending = null;
+      if (p.type === 'path') {
+        if (!o.keep) { const q = PATHS[o.path]; S.path = o.path; (S.pathHist ||= []).push({ m: S.month, p: o.path }); if (q.flag) S.flags[q.flag] = 1; for (const k in o.l) S.vals[k] = clamp(S.vals[k] + o.l[k] * 5, 0, 100); this.mood('happy', 6, 3); this.log('era', o.path === 'classico' ? 'O povo volta ao rumo histórico.' : `${q.name}: começa a ${this.eraName()}.`, S.cx, S.cy); this.w.allDirty = true; this.emit('path', { path: o.path }); }
+        this.computeMods(); this.stats(); this.emit('chosen', { o }); return;
+      }
+      if (p.type === 'gov') {
+        const fit = this.govFit(o.gov); if (o.more) this.mood('stab', -9, 4);
+        if (o.keep) { this.mood('stab', 5, 4); this.log('gov', `O povo decide manter: ${GOVS[S.gov].name}.`, S.cx, S.cy); }
+        else {
+          S.gov = o.gov; S.govHist.push({ m: S.month, g: o.gov }); for (const k in o.l) S.vals[k] = clamp(S.vals[k] + o.l[k] * 5, 0, 100);
+          this.mood('happy', fit > 0 ? 6 + fit * 8 : fit * 12, 4); this.mood('stab', p.revolt ? 22 : fit > 0 ? 6 : fit * 12, 5); if (p.revolt) { for (const r in S.stock) S.stock[r] *= .8; }
+          this.log('gov', `Novo governo: ${GOVS[o.gov].name}.`, S.cx, S.cy);
+        }
+      } else {
+        if (p.type === 'dil') S.dil[p.id] = S.month; this.applyEff(o.eff); this.log('gov', `${v.title}: ${o.t.toLowerCase().replace(/!$/, '')}.`);
+        if (o.end) { S.flags.launched = o.end; S.flags.launchMonth = S.month; this.log('era', 'A nave parte. Da fogueira às estrelas.', S.cx, S.cy); const l = this.active('launch')[0]; this.emit('launch', { end: o.end, b: l }); }
+      }
+      this.computeMods(); this.stats(); this.emit('chosen', { o });
+    }
+    applyEff(e) {
+      const { S, w, rng } = this;
+      for (const k in e) {
+        const v = e[k];
+        if (k === 'happy' || k === 'stab') this.mood(k, v); else if (k === 'know') S.know += v * (1 + S.era * .15); else if (k === 'knowPct') S.know += (S.research ? this.techCost(S.research) : 100) * v;
+        else if (k === 'foodPct') S.stock.food *= 1 + v; else if (k in S.stock) S.stock[k] = Math.max(0, S.stock[k] + v * (v > 0 ? 1 + S.era * .12 : 1));
+        else if (k === 'pop') { if (v > 0) for (let i = 0; i < v; i++) this.addPerson(rng.range(4, 38)); else this.lose(Math.min(-v, S.people.length * .2), false); }
+        else if (k === 'vals') for (const a in v) S.vals[a] = clamp(S.vals[a] + v[a], 0, 100);
+        else if (k === 'mods') { S.mods = S.mods.filter(m => m.n !== e.mod); S.mods.push({ n: e.mod, mods: v, until: e.years ? S.month + e.years * 12 : 0 }); }
+        else if (k === 'ills') for (const a in v) { S.ills[a] = clamp(S.ills[a] + v[a], 0, 100); S.tend[a] = clamp(S.tend[a] + v[a] * .35, 0, 100); }
+        else if (k === 'alien') S.alien = 1; else if (k === 'flag') S.flags[v] = 1; else if (k === 'climate') S.climate += v; else if (k === 'polldrop') { for (let i = 0; i < w.n; i++) w.poll[i] *= 1 - v; w.allDirty = true; }
+        else if (k === 'trees') { if (v < 0) { for (const i of this.near(24, i => w.tree[i] > 0)) if (rng.chance(-v * 2.5)) { w.tree[i]--; w.mark(i); } } else for (let i = 0; i < S.trees0 * v; i++) this.plantOne(); }
+      }
+      this.treeNow = this.localTrees(); this.assignHomes();
+    }
+
+    /* ---------- poderes do jogador ---------- */
+    power(id, x, y) {
+      const { S, w, rng } = this; if (w.terr[w.i(x, y)] === T.VOID) return false;
+      const brush = (r, f) => { for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) if (w.inb(x + j, y + k) && j * j + k * k <= r * r + 1) f(w.i(x + j, y + k)); };
+      switch (id) {
+        case 'chuva': delete S.eff.drought; delete S.eff.heat; brush(7, i => { this.fire.delete(i); if (!w.isWater(i)) w.fert[i] = Math.min(255, w.fert[i] + 12); w.poll[i] *= .6; w.mark(i); }); this.emit('fx', { id, x, y, good: true }); this.log('good', 'Uma chuva mansa cai sobre a região.', x, y); return true;
+        case 'fartura': S.stock.food = Math.min(this.cap().food, S.stock.food + 80 + S.people.length); this.mood('happy', 4, 2); this.emit('fx', { id, x, y, good: true }); this.log('good', 'A despensa amanheceu cheia. Ninguém sabe explicar.'); return true;
+        case 'floresta': brush(3, i => { if (w.terr[i] >= T.SAND && w.terr[i] <= T.HILL && !w.bld[i] && !w.road[i] && !w.res[i]) { w.tree[i] = Math.min(3, w.tree[i] + 1 + rng.int(0, 1)); if (w.terr[i] === T.DIRT) w.setTerr(i, T.GRASS); } }); this.treeNow = this.localTrees(); this.emit('fx', { id, x, y, good: true }); return true;
+        case 'inspirar': S.know += S.research ? this.techCost(S.research) * .35 : 60; this.emit('fx', { id, x, y, good: true }); this.log('good', 'Alguém acordou com uma ideia brilhante.'); return true;
+        case 'visitantes': { for (let i = 0; i < 5; i++) this.addPerson(rng.range(6, 32)); this.assignHomes(); this.emit('fx', { id, x, y, good: true }); this.log('good', 'Cinco viajantes chegaram seguindo uma estrela.'); return true; }
+        default: return this.strike(id, { x, y }, { name: DIS_NAME[id], kind: 'divino', cause: 'A sua vontade' });
+      }
+    }
+
+    serialize() { this.S.rng = this.rng.s; return JSON.stringify({ v: SAVE_VERSION, S: this.S, w: this.w.serialize(), fire: [...this.fire], at: Date.now() }); }
+    static load(str) {
+      const o = JSON.parse(str); if (!o || !(o.v >= 1 && o.v <= SAVE_VERSION) || !o.S || !o.w) throw new Error('Este arquivo não é um mundo do Simu Society.'); if (o.v < 2) migrate(o.S);
+      const s = new Sim(World.deserialize(o.w), { load: o.S }); s.fire = new Map(o.fire || []); s.hadPoll = true; return s;
+    }
+  }
+  // Mundos salvos antes do calendário histórico: reconstrói as datas a partir das eras vividas.
+  function migrate(S) {
+    const n = Math.floor(S.month / 12); S.v = 2; S.path = 'classico'; S.tend = { ...SS.TEND0 }; S.ills = {}; for (const k in ILLS) S.ills[k] = 22; S.q = 0; S.alien = 0; S.loss = 0; S.lastReform = -999; S.cals = [];
+    for (let y = 0; y <= n; y++) { let e = 0; while (e + 1 < S.eraStart.length && S.eraStart[e + 1] <= y * 12) e++; const a = S.eraStart[e] / 12, b = e + 1 < S.eraStart.length ? S.eraStart[e + 1] / 12 : a + Math.max(ERA_CYCLES[e], y - a), end = HIST[e + 1] ?? HIST[e] + ERA_CYCLES[e]; S.cals.push(Math.round(HIST[e] + (end - HIST[e]) * clamp((y - a) / Math.max(1, b - a), 0, 1))); }
+    S.cal = S.cals[n]; S.cal0 = HIST[S.era]; S.scale = S.era >= 9 ? 1 : (HIST[S.era + 1] - HIST[S.era]) / ERA_CYCLES[S.era]; for (const h of S.hist) while (h.length < 14) h.push(22); if (S.pending?.type === 'gov') S.pending.era = S.era;
+  }
+  const DIS_NAME = { seca: 'Seca', enchente: 'Enchente', terremoto: 'Terremoto', vulcao: 'Erupção vulcânica', tempestade: 'Tornado', incendio: 'Incêndio florestal', epidemia: 'Epidemia', inverno: 'Inverno rigoroso', meteoro: 'Queda de meteoro', tsunami: 'Tsunami', saque: 'Ataque de saqueadores', praga: 'Praga nas plantações', deslizamento: 'Deslizamento de terra', deserto: 'Desertificação', peixe: 'Colapso da pesca', smog: 'Nevoeiro tóxico', acida: 'Chuva ácida', calor: 'Onda de calor', mar: 'Avanço do mar', nuclear: 'Acidente nuclear', motim: 'Motim', atentado: 'Atentado' };
+  Object.assign(SS, { Sim, SEASONS, DIS_NAME });
+})();

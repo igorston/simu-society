@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simu Society</title>
+<meta name="description" content="Crie um mundo, escolha um povo e observe uma sociedade viver da pré-história às estrelas.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Mapa do mundo"></canvas>
+<div id="title" class="screen" hidden></div>
+<aside id="setup" class="win" hidden></aside>
+<div id="hud" hidden>
+  <header id="top"></header>
+  <nav id="tools" aria-label="Painéis"></nav>
+  <section id="panel" class="win" hidden></section>
+  <section id="inspect" class="win" hidden></section>
+  <section id="chron" aria-label="Crônica" aria-live="polite"></section>
+  <div id="mini" class="win"><div class="mbt"><button data-act="home" title="Voltar à cidade (H)">Cidade</button><button data-act="space" title="Ver o mundo do espaço (O)">Espaço</button></div><canvas id="minimap" aria-label="Minimapa"></canvas></div>
+</div>
+<div id="aim" hidden></div>
+<div id="toasts" aria-live="assertive"></div>
+<div id="modal" hidden></div>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<noscript>Este jogo precisa de JavaScript.</noscript>
+<script src="js/util.js"></script>
+<script src="js/data.js"></script>
+<script src="js/society.js"></script>
+<script src="js/world.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/render.js"></script>
+<script src="js/orbit.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
