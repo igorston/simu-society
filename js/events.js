@@ -69,21 +69,40 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
   const P = Sim.prototype, baseApply = P.applyEff;
   Object.assign(P, {
-    initEvents() { const S = this.S; S.figures ||= []; S.beliefs ||= {}; S.visit ||= null; S.lastFig ??= S.month; S.seen ||= {}; },
+    initEvents() { const S = this.S; S.figures ||= []; S.beliefs ||= {}; S.visit ||= null; S.lastFig ??= S.month; S.seen ||= {}; S.short ||= {}; S.claims ||= {}; S.lastShort ??= -999; },
     // Pontuação da sociedade aos olhos de fora: de 0 (cruel e doente) a 1 (exemplar)
     score() { const S = this.S, a = Object.values(S.ills).reduce((x, y) => x + y, 0) / 6; return clamp((S.happy + S.stab + S.health) / 300 * .9 + .28 - a / 85, 0, 1); },
     adult() { const l = this.S.people.filter(p => p.a > 216 && p.a < 600 && !this.S.figures.some(f => f.pid === p.id)); return l.length ? this.rng.pick(l) : null; },
     // Uma vez por mês. Devolve true quando abre uma decisão.
     eventsTick() {
-      const S = this.S, rng = this.rng, v = S.vals; if (S.people.length < 8) return false;
+      const S = this.S, rng = this.rng, v = S.vals; if (this.scarcityTick()) return true; if (S.people.length < 8) return false;
       for (const f of S.figures.filter(f => f.until <= S.month || (f.pid && !S.people.some(p => p.id === f.pid) && S.month - f.m > 60))) this.farewell(f);
       if (S.pendMyth && S.month >= S.pendMyth.at) { const k = S.pendMyth.k; S.pendMyth = null; if (unknown(S) && !S.beliefs[k]) { this.ask({ type: 'dil', id: 'mito_' + k }); return true; } }
       // Gênios: mais prováveis onde há curiosidade, escolas e gente
       const pg = .00034 * (.4 + v.curio / 70) * (1 + this.st.cov.school) * (1 + Math.min(1, S.people.length / 250)) * (S.ills.fanat > 45 ? .5 : 1); if (S.figures.filter(f => f.genius).length < 2 && rng.chance(pg)) this.genius(rng.chance(.04 + v.curio / 1800));
       if (S.month > 72 && S.month - S.lastFig > 260 && rng.chance(.01)) { const id = this.drawFigure(); S.lastFig = S.month - 90; if (id) { S.lastFig = S.month; S.seen[id] = (S.seen[id] || 0) + 1; const p = this.adult(); this.ask({ type: 'fig', id, n: p?.n || personName(rng), pid: p?.id || 0 }); return true; } }
       // Visitantes do céu: raríssimos, para qualquer sociedade
-      if (S.month > 60 && !S.visit && rng.chance(.00003)) { this.ask({ type: 'alien' }); return true; }
+      if (S.month > 60 && !S.visit && !this.guest && rng.chance(.00003)) { this.ask({ type: 'alien' }); return true; }
       return false;
+    },
+    /* ---------- escassez ----------
+       Faltar por muito tempo, sem ter de onde tirar, empurra o povo: brigar, partir ou definhar. */
+    scarcityTick() {
+      const S = this.S, cap = this.cap(), need = { food: this.hunger > .08, wood: S.stock.wood < Math.min(14, cap.mat * .08) && this.ease.wood < .09, stone: S.era > 1 && S.stock.stone < 8 && this.ease.stone < .05 && this.ease.wood < .5, metal: S.era > 3 && S.stock.metal < 6 && this.ease.metal < .05 };
+      for (const r in need) S.short[r] = clamp((S.short[r] || 0) + (need[r] ? 1 : -2), 0, 240); const r = Object.keys(S.short).sort((a, b) => S.short[b] - S.short[a])[0], m = S.short[r]; this.lacks = m >= 12 ? r : null; if (!this.lacks) return false;
+      if (S.month % 12 === 0 && m >= 60 && (r === 'food' || r === 'wood')) { const n = this.lose(Math.max(1, S.people.length * .05)); this.log('bad', r === 'food' ? `Sem comida há anos, ${n} não resistem ou partem.` : `Sem lenha há anos, ${n} não resistem ao frio ou partem.`); this.mood('happy', -4, 2); }
+      if (m < 20 || S.month - S.lastShort < 120 || S.pending) return false; S.lastShort = S.month; this.ask({ type: 'falta', r }); return true;
+    },
+    // Vizinho conhecido que tem de sobra o que nos falta
+    richNeighbor(r) { const pl = this.planet; if (!pl) return null; const k = r === 'food' ? 'farm' : r; return pl.partners(this).filter(o => pl.get(this, o).st !== 'guerra' && o.ease?.[k] > .2 && (r !== 'food' || o.st.foodMonths > 3)).sort((a, b) => pl.dist(this, a) - pl.dist(this, b))[0] || null; },
+    newHome(r) {
+      const { S, w, rng } = this; if (!this.reach) this.explore(); const R = 45 + S.era * 10 + Math.min(120, this.boatRange()), key = { food: 'food', wood: 'wood', stone: 'stone', metal: 'metal' }[r]; let best = null, bs = 0;
+      for (let t = 0; t < 700; t++) { const a = rng.range(0, 6.283), d = rng.range(20, R), x = Math.round(S.cx + Math.cos(a) * d), y = Math.round(S.cy + Math.sin(a) * d); if (x < 12 || y < 8 || x > w.W - 14 || y > w.H - 10) continue; const i = w.i(x, y); if (!this.reach[i] || w.own[i] || !w.buildable(i) || w.temp[i] < 30) continue; const q = w.survey(x, y); if (!q.ok || q[key] < .25 || q.space < .4) continue; const v = q[key] * 2 + q.food * 1.3 + q.wood + q.stone * .7 + q.water * .4 + q.space - d / R * .6; if (v > bs) { bs = v; best = { x, y }; } } return best;
+    },
+    migrate(to) {
+      const { S, w } = this, ox = S.cx, oy = S.cy, pop = S.people.length; for (const b of [...S.blds]) { if (b.t === 'farm' || b.t === 'park' || b.p < 1) this.removeBuilding(b); else if (!b.gone) { b.hp = 0; b.gone = S.month + this.rng.int(40, 160); } }
+      const c = this.addBuilding('center', to.x, to.y, true); S.center = c.id; S.cx = to.x; S.cy = to.y; this.lose(pop * .1); for (const r in S.stock) S.stock[r] *= .6; S.stock.food = Math.max(S.stock.food, pop * 5); S.stock.wood = Math.max(S.stock.wood, 20); this.reach = null; this.geo = null; S.trees0 = Math.max(60, this.localTrees()); this.surveySites(); this.treeNow = this.localTrees();
+      for (let k = 0, n = clamp(Math.ceil(pop * .6 / SS.ERAS[S.era].cap), 2, 12); k < n; k++) { const q = this.findSpot('house'); if (q) this.addBuilding('house', q.x, q.y, true); } for (const p of S.people) p.h = p.w = 0; S.short = {}; S.goal = null; S.moves = (S.moves || 0) + 1; this.planet?.territory(); this.assignHomes(); this.mood('happy', 5, 4); this.shift('coop', 3, 'A grande travessia'); this.shift('curio', 2, 'A grande travessia'); this.log('era', `${S.name} deixa a terra antiga e recomeça em outro lugar.`, to.x, to.y); this.emit('moved', { x: to.x, y: to.y, ox, oy });
     },
     genius(poly, area) {
       const S = this.S, rng = this.rng, ks = Object.keys(AREAS).filter(k => AREAS[k].aff(S.vals, this) > 0), pick = () => rng.weighted(ks, k => AREAS[k].aff(S.vals, this) ** 1.5), p = this.adult(); if (!p) return null; const a = area ? [area] : [pick()]; if (poly) while (a.length < 3) { const k = pick(); if (!a.includes(k)) a.push(k); }
@@ -107,7 +126,13 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
     /* ---------- decisões destes eventos ---------- */
     eventDecision(p) {
-      const S = this.S; if (p.type === 'fig') {
+      const S = this.S; if (p.type === 'falta') {
+        const R = { food: 'comida', wood: 'madeira', stone: 'pedra', metal: 'metal' }[p.r], nb = this.richNeighbor(p.r), pl = this.planet, rel = nb && pl.get(this, nb), home = this.home = this.newHome(p.r), N = nb?.S.name;
+        return { kind: 'Escassez', title: `Não há mais ${R}`, text: `Faz tempo que falta ${R}, e não há de onde tirar por perto. ${nb ? `${N} tem de sobra, e todos sabem disso.` : 'Não conhecemos ninguém que tenha.'}`, opts: [
+          { falta: 'trocar', t: nb ? `Negociar com ${N}` : 'Negociar com um vizinho', d: 'Vai custar caro, mas ninguém morre.', mods: {}, l: { coop: .6, milit: -.4 }, lock: !nb ? 'um povo conhecido que tenha o recurso' : rel.v < -15 ? `relação de −15 (hoje ${Math.round(rel.v)})` : null }, { falta: 'lutar', t: nb ? `Tomar de ${N}` : 'Tomar à força', d: 'A fome não pede licença.', mods: {}, l: { milit: 1, coop: -.5 }, lock: !nb ? 'um povo conhecido que tenha o recurso' : null },
+          { falta: 'partir', t: 'Partir para outra terra', d: 'Deixar as casas, levar o fogo.', mods: {}, l: { liberty: .4, curio: .5, work: -.2 }, lock: home ? null : 'um lugar livre e ao alcance' }, { falta: 'ficar', t: 'Apertar os cintos e ficar', d: 'Aqui estão os nossos mortos.', eff: { stab: 4, happy: -6 }, l: { faith: .5, curio: -.3 } }] };
+      }
+      if (p.type === 'fig') {
         const g = FIG[p.id], gov = (g.gov || []).find(k => k !== S.gov && GOVS[k].min <= S.era && GOVS[k].max >= S.era), neg = {}; for (const k in g.lean) neg[k] = -g.lean[k];
         return { kind: 'Uma figura se levanta', title: g.title, text: `${p.n}, ${g.name}, ${g.text}`, opts: [
           { f: 1.7, t: `Seguir ${p.n}`, d: gov ? `O povo entrega o comando. Começa: ${GOVS[gov].name}.` : 'A cidade inteira muda de passo.', setGov: gov, mods: g.mods, l: g.lean }, { f: .7, t: 'Deixar falar', d: 'As ideias se espalham no próprio ritmo.', mods: {}, l: { liberty: .6 } },
@@ -117,7 +142,11 @@ var SS = globalThis.SS || (globalThis.SS = {});
       return { kind: 'Contato', title: 'Luzes sobre a praça', text: `${text} O que eles farão depende de quem somos e de como os recebemos.`, opts: REACT.map(r => ({ react: r.id, t: r.t, d: r.d, l: r.lean, mods: {}, lock: this.fit(r.lean) < -.5 ? 'um povo mais aberto a essa ideia' : null })) };
     },
     eventChoose(p, o) {
-      const S = this.S; if (p.type === 'fig') {
+      const S = this.S; if (p.type === 'falta') {
+        const nb = this.richNeighbor(p.r), pl = this.planet; if (o.falta === 'trocar' && nb) { for (const q in S.stock) if (q !== p.r) { const t = S.stock[q] * .2; S.stock[q] -= t; nb.S.stock[q] += t; } const g = Math.min(nb.S.stock[p.r] * .4, 60 + S.people.length); nb.S.stock[p.r] -= g; S.stock[p.r] += g; S.claims[nb.S.tag] = S.month + 180; pl.get(this, nb).v += 4; this.log('gov', `${nb.S.name} nos deixa colher em suas terras por um tempo.`, nb.S.cx, nb.S.cy); this.surveySites(); }
+        else if (o.falta === 'lutar' && nb) { pl.declare(this, nb, pl.sims.indexOf(this) < pl.sims.indexOf(nb) ? this : nb, pl.sims.indexOf(this) < pl.sims.indexOf(nb) ? nb : this); pl.get(this, nb).war.goal = { by: S.tag, r: p.r }; pl.news('bad', `O motivo da guerra entre ${S.name} e ${nb.S.name}: ${{ food: 'comida', wood: 'madeira', stone: 'pedra', metal: 'metal' }[p.r]}.`, this, nb); } else if (o.falta === 'partir' && (this.home ||= this.newHome(p.r))) this.migrate(this.home); else if (o.eff) baseApply.call(this, o.eff, 'Escassez'); this.home = null; return;
+      }
+      if (p.type === 'fig') {
         const g = FIG[p.id]; if (o.f) { const f = { id: p.id, n: p.n, pid: p.pid, m: S.month, until: S.month + this.rng.int(9, 16) * 12, s: o.f, t: g.name }; S.figures.push(f); const m = {}; for (const k in g.mods) m[k] = g.mods[k] * (o.f > 1 ? 1 : .35); S.mods.push({ n: `${p.n}, ${g.name}`, mods: m, until: f.until, fig: p.pid || p.n }); if (o.setGov) { S.gov = o.setGov; S.govHist.push({ m: S.month, g: o.setGov }); this.log('gov', `${p.n} toma o comando. Novo governo: ${GOVS[o.setGov].name}.`, S.cx, S.cy); } else this.log('gov', `${p.n}, ${g.name}, ganha ouvidos.`, S.cx, S.cy); this.emit('figure', { f, txt: '' }); } else { baseApply.call(this, o.eff, p.n); S.people = S.people.filter(q => q.id !== p.pid); this.log('gov', `A voz de ${p.n} foi calada à força.`); if (this.rng.chance(.4)) { const k = Object.keys(g.pull).sort((a, b) => Math.abs(g.pull[b]) - Math.abs(g.pull[a]))[0]; this.shift(k, g.pull[k] * 7, `Martírio de ${p.n}`); this.log('info', `Nos muros, aparece o nome de ${p.n}.`); } }
       } else this.contact(REACT.find(r => r.id === o.react));
     },

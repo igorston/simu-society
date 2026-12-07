@@ -24,7 +24,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   const ROAD = [['#d0a878', '#b48c60', '#e0bc90'], ['#c4bcb8', '#9c9498', '#dcd6d0'], ['#686878', '#50505f', '#e8d070'], ['#a8b0cc', '#7880a4', '#8cf0ff'],
     ['#b08c64', '#846040', '#d8b070'], ['#f0dcc8', '#70c0b8', '#f08878'], ['#28244c', '#141030', '#ff48c8'], ['#dce0b0', '#94b870', '#f4f8d8'], ['#8c9c60', '#587040', '#c8e080'], ['#b8a8d8', '#7c68b0', '#80f0ff'], ['#a88868', '#785c48', '#c8ac88']];
   const PROAD = { relogio: 4, vapor: 4, diesel: 2, atomo: 5, cyber: 6, solar: 7, bio: 8, arcano: 9, apoc: 10 }, LINED = new Set([3, 5, 6, 9]);
-  const roadStyle = S => S.path !== 'classico' && S.era >= PATHS[S.path].from ? PROAD[S.path] : S.era >= 9 ? 3 : S.era >= 7 ? 2 : S.era >= 3 ? 1 : 0;
+  const roadStyle = S => S.path !== 'classico' && S.era >= PATHS[S.path].from ? PROAD[PATHS[S.path].look || S.path] : S.era >= 9 ? 3 : S.era >= 7 ? 2 : S.era >= 3 ? 1 : 0;
 
   class Renderer {
     constructor(canvas) {
@@ -43,6 +43,11 @@ var SS = globalThis.SS || (globalThis.SS = {});
     // Num planeta esférico, a cópia de x mais próxima da câmera
     near(x) { const L = this.w.W * TS; return this.w.wrap ? x + L * Math.round((this.cam.x - x) / L) : x; }
     resize() { const d = Math.min(3, window.devicePixelRatio || 1), r = this.cv.getBoundingClientRect(); this.dpr = d; this.cv.width = Math.max(1, Math.round(r.width * d)); this.cv.height = Math.max(1, Math.round(r.height * d)); }
+    get sims() { return this.sim?.planet ? this.sim.planet.sims : this.sim ? [this.sim] : []; }
+    // Executa algo com outro povo no lugar do jogador (cores, era, frota)
+    as(sm, f) { const s = this.sim; this.sim = sm; this.w.sail = sm.sail; try { return f(); } finally { this.sim = s; this.w.sail = s.sail; } }
+    who(id) { return this.sims.find(s => s.byId.has(id)); }
+    get look() { const p = this.path; return PATHS[p].look || p; }
     get path() { const S = this.sim?.S; return S && S.path !== 'classico' && S.era >= PATHS[S.path].from ? S.path : 'classico'; }
     get minZ() { const f = Math.min(this.cv.width, this.cv.height) / (this.w ? this.w.H * TS : 1500); return f < .36 ? .25 : f < .75 ? .5 : 1; }
     fitMap() { this.cam.z = this.minZ; this.cam.x = this.w.W * 8; this.cam.y = this.w.H * 8; }
@@ -57,9 +62,9 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
     /* ---------- terreno ---------- */
     season(i, s) { const t = this.w.temp[i]; if (t < 40 && this.w.form !== 'regional') return 3; if (s === SUMMER) return 1; if (this.flip) { if (t > 178) return 1; if (this.flip[i]) s = (s + 2) % 4; } if (s === 3 && t > 148) return 1; if (s === 2 && t > 178) return 1; if (s !== 1 && s !== 2 && t < 40) return 3; return s; }
-    tileSig(i) { const w = this.w; return w.terr[i] | (w.road[i] << 5) | ((Math.min(90, w.poll[i]) / 14 | 0) << 7); }
+    tileSig(i) { const w = this.w; return w.terr[i] | (w.road[i] << 5) | ((Math.min(90, w.poll[i]) / 14 | 0) << 7) | (w.road[i] ? (this.styles?.[w.own[i]] ?? this.styles?.[0] ?? 0) << 10 : 0); }
     flushDirty() {
-      const w = this.w, era = this.sim ? roadStyle(this.sim.S) : 0;
+      const w = this.w, st = []; for (const s of this.sims) st[s.S.tag || 1] = roadStyle(s.S); st[0] = this.sim ? roadStyle(this.sim.S) : 0; const era = st.join(); this.styles = st;
       if (w.allDirty || era !== this.roadEra) { this.roadEra = era; w.allDirty = false; w.dirty.clear(); for (const c of this.chunks.values()) c.stale = true; for (let i = 0; i < w.n; i++) this.sig[i] = this.tileSig(i); return; }
       if (!w.dirty.size) return;
       for (const i of w.dirty) { const s = this.tileSig(i); if (s === this.sig[i]) continue; this.sig[i] = s; const x = i % w.W, y = i / w.W | 0; for (const cx of new Set([this.ccx((x - 1) >> 4), x >> 4, this.ccx((x + 1) >> 4)])) for (const cy of new Set([(y - 1) >> 4, y >> 4, (y + 1) >> 4])) for (let s = 0; s < 5; s++) { const c = this.chunks.get(cx + 8 + (cy + 8) * 64 + s * 4096); if (c) c.stale = true; } }
@@ -114,14 +119,14 @@ var SS = globalThis.SS || (globalThis.SS = {});
           else if (k < T.HILL && (cls[q - N] >= T.HILL || cls[q - 2 * N] >= T.HILL)) col = [col[0] * .72, col[1] * .72, col[2] * .82];
           else if ((lf < k || rt < k || up < k) && k >= T.HILL) col = up < k ? P[2] : P[3]; else if (lf < k || rt < k || up < k || dn < k) col = P[0];
         }
-        const po = this.sig[ti] >> 7; let r = col[0], g = col[1], b = col[2]; if (po) { const m = Math.min(.55, po * .1); r = lerp(r, 118, m); g = lerp(g, 104, m); b = lerp(b, 80, m); }
+        const po = (this.sig[ti] >> 7) & 7; let r = col[0], g = col[1], b = col[2]; if (po) { const m = Math.min(.55, po * .1); r = lerp(r, 118, m); g = lerp(g, 104, m); b = lerp(b, 80, m); }
         const o = (j * CP + i) * 4; d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
       }
       ctx.putImageData(im, 0, 0);
       // Caminhos e pontes
-      const st = this.roadEra || 0, [rc, rd, rl] = ROAD[st], road = (x, y) => w.inb(x, y) && w.road[w.i(x, y)];
+      const road = (x, y) => w.inb(x, y) && w.road[w.i(x, y)];
       for (let ty = Math.max(0, cy * CT); ty < Math.min(H, cy * CT + CT); ty++) for (let tx = Math.max(0, cx * CT); tx < Math.min(W, cx * CT + CT); tx++) {
-        if (!road(tx, ty)) continue; const X = tx * TS - x0, Y = ty * TS - y0, L = road(tx - 1, ty), Rr = road(tx + 1, ty), U = road(tx, ty - 1), D = road(tx, ty + 1), wat = terr[ty * W + tx] <= T.SHALLOW, r = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(X + x, Y + y, ww, hh); };
+        if (!road(tx, ty)) continue; const st = this.styles?.[w.own[ty * W + tx]] ?? this.styles?.[0] ?? 0, [rc, rd, rl] = ROAD[st], X = tx * TS - x0, Y = ty * TS - y0, L = road(tx - 1, ty), Rr = road(tx + 1, ty), U = road(tx, ty - 1), D = road(tx, ty + 1), wat = terr[ty * W + tx] <= T.SHALLOW, r = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(X + x, Y + y, ww, hh); };
         if (wat) { const hz = L || Rr; if (hz && !(U && D)) { r(0, 3, 16, 11, '#8a5c3c'); for (let i = 0; i < 16; i += 4) r(i, 4, 3, 8, '#c09060'); r(0, 2, 16, 2, '#6b4430'); r(0, 13, 16, 2, '#5a3628'); } else { r(3, 0, 11, 16, '#8a5c3c'); for (let i = 0; i < 16; i += 4) r(4, i, 8, 3, '#c09060'); r(2, 0, 2, 16, '#6b4430'); r(13, 0, 2, 16, '#6b4430'); } continue; }
         const a = st ? 2 : 3, s = 16 - 2 * a, body = (c, e) => { r(a + e, a + e, s - 2 * e, s - 2 * e, c); if (L) r(0, a + e, a + e, s - 2 * e, c); if (Rr) r(16 - a - e, a + e, a + e, s - 2 * e, c); if (U) r(a + e, 0, s - 2 * e, a + e, c); if (D) r(a + e, 16 - a - e, s - 2 * e, a + e, c); };
         body(rd, 0); body(rc, 1);
@@ -154,12 +159,12 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (job) return door(job);
       const soc = S.blds.filter(b => ['center', 'park', 'temple', 'market', 'monument'].includes(b.t) && b.p >= 1 && b.hp > 0), q = soc[Math.floor(rnd() * soc.length)] || S.blds[0]; return { x: q.x - 1 + Math.floor(rnd() * 4), y: q.y + BLD[q.t].size + (rnd() < .4 ? 1 : 0), wait: 2 + rnd() * 5, act: rnd() < .5 ? 'chat' : 0 };
     }
-    updateActors(dt, speed) {
-      const { sim, w } = this, S = sim.S, LX = w.W * TS, seen = new Set(), v = 24 * Math.min(2.4, Math.max(1, Math.sqrt(speed || 1))) * dt; let plans = 10;
+    updateActors(dt, speed, seen) {
+      const { sim, w } = this, S = sim.S, LX = w.W * TS, v = 24 * Math.min(2.4, Math.max(1, Math.sqrt(speed || 1))) * dt; let plans = 10;
       for (const p of S.people) {
         seen.add(p.id); let a = this.actors.get(p.id);
         if (!a) { const h = sim.byId.get(p.h), b = h || sim.byId.get(S.center); a = { x: (b.x + .5) * TS + 8, y: (b.y + 2) * TS + 6, path: null, wait: Math.random() * 4, inside: h ? h.id : 0, dir: 0, ox: (p.id * 7 % 13) - 6, oy: (p.id * 5 % 11) - 4 }; this.actors.set(p.id, a); }
-        a.p = p; if (!speed) continue; if (w.wrap && !a.path && (a.x < 0 || a.x >= LX)) a.x = ((a.x % LX) + LX) % LX;
+        a.p = p; a.sm = sim; if (!speed) continue; if (w.wrap && !a.path && (a.x < 0 || a.x >= LX)) a.x = ((a.x % LX) + LX) % LX;
         if (a.path) {
           a.car = S.era >= 7 && p.id % 4 === 0 && p.a > 216 && w.road[w.i(w.wrap ? a.x >> 4 : clamp(a.x >> 4, 0, w.W - 1), clamp(a.y >> 4, 0, w.H - 1))];
           const gt = w.i(w.wrap ? a.x >> 4 : clamp(a.x >> 4, 0, w.W - 1), clamp(a.y >> 4, 0, w.H - 1)); let m = v * (w.road[gt] ? 1.15 : w.terr[gt] === T.SHALLOW ? .55 : w.terr[gt] === T.DEEP ? 1.5 : 1) * (a.car ? 2.1 : p.a < 168 ? 1.15 : p.a > 720 ? .7 : 1);
@@ -168,7 +173,9 @@ var SS = globalThis.SS || (globalThis.SS = {});
           plans--; const g = this.goal(p, a); g.x = clamp(g.x, 0, w.W - 1); g.y = clamp(g.y, 0, w.H - 1); a.path = w.path(clamp(a.x >> 4, 0, w.W - 1), clamp(a.y >> 4, 0, w.H - 1), g.x, g.y, { cap: 900 }); a.k = 0; a.g = g; a.act = 0; if (a.path) a.inside = 0; else a.wait = 1.5;
         }
       }
-      for (const id of this.actors.keys()) if (!seen.has(id)) { const a = this.actors.get(id); if (this.actors.size < 900 && !a.inside) this.part(a.x, a.y - 10, { vy: -12, l: 2, c: '#ffffff', s: 2, type: 'soul' }); this.actors.delete(id); }
+    }
+    cleanActors(seen, views) {
+      for (const id of this.actors.keys()) if (!seen.has(id)) { const a = this.actors.get(id); if (views.includes(a.sm) && !a.inside && a.sm.S.month) this.part(a.x, a.y - 10, { vy: -12, l: 2, c: '#ffffff', s: 2, type: 'soul' }); this.actors.delete(id); }
     }
     updateBoats(dt) {
       const { w, sim } = this, S = sim.S, fleet = S.boats, sea = i => w.terr[i] === T.SHALLOW || (w.terr[i] === T.DEEP && w.sail && w.sail[i]); let docks = S.blds.filter(b => b.t === 'dock' && b.p >= 1 && b.hp > 0); if (!docks.length && fleet.length && !this.boats.length) { for (let k = 0; k < 60 && !docks.length; k++) { const x = S.cx + (Math.random() * 32 | 0) - 16, y = S.cy + (Math.random() * 32 | 0) - 16; if (w.inb(x, y) && sea(w.i(x, y))) docks = [{ x, y }]; } }
@@ -180,6 +187,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     burst(x, y, n, cs, sp = 40, o = {}) { for (let k = 0; k < n; k++) { const a = Math.random() * 6.28, v = Math.random() * sp; this.part(x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * .7 - sp * .3, l: .6 + Math.random(), c: cs[k % cs.length], s: 1 + (Math.random() * 3 | 0), g: 60, ...o }); } }
 
     event(type, d) {
+      if (type === 'quiet') { const r = this.shake, red = this.reduced; this.reduced = true; this.event('fx', d); this.reduced = red; this.shake = r; return; }
       if (type === 'fx') {
         const X = d.x * TS + 8, Y = d.y * TS + 8, q = s => { if (!this.reduced) this.shake = Math.max(this.shake, s); }, add = (t, l, o) => this.fx.push({ type: t, t: 0, l, x: X, y: Y, r: d.r, ...o });
         if (d.id === 'ovni') { add('ufo', 9); return; }
@@ -193,7 +201,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
           case 'meteoro': add('meteor', .9); break; case 'vulcao': q(2.5); add('volcano', 9); break; case 'tempestade': add('tornado', 6); break;
           case 'enchente': case 'tsunami': case 'mar': add('flood', 7); if (d.id === 'tsunami') q(1); this.rain = d.id === 'enchente' ? 9 : this.rain; break;
           case 'nuclear': q(2); add('flash', 1.2); this.burst(X, Y, 90, ['#b8f060', '#f0f0a0', '#808080'], 80); break;
-          case 'saque': for (let k = 0; k < 12; k++) this.part(X + (Math.random() - .5) * 240, Y + (Math.random() - .5) * 200, { vy: -8, l: 2.5, type: 'mark', c: d.win ? '#78d060' : '#e84838' }); break;
+          case 'ataque': case 'saque': for (let k = 0; k < 12; k++) this.part(X + (Math.random() - .5) * 240, Y + (Math.random() - .5) * 200, { vy: -8, l: 2.5, type: 'mark', c: d.win ? '#78d060' : '#e84838' }); break;
           case 'deserto': this.burst(X, Y, 60, ['#e8cc94', '#d0b07c'], 60); break; case 'praga': for (let k = 0; k < 50; k++) this.part(X + (Math.random() - .5) * 260, Y + (Math.random() - .5) * 200, { vx: 30 + Math.random() * 40, vy: Math.random() * 20 - 10, l: 3, c: '#5c6c30', s: 2 }); break;
         }
       } else if (type === 'built') { const s = BLD[d.b.t].size; this.burst((d.b.x + s / 2) * TS, (d.b.y + s) * TS - 8, 12, ['#fff4c0', '#f8d870'], 30); }
@@ -207,7 +215,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const { w, cam, sim } = this; if (!w) return; dt = Math.min(.1, dt); this.t += dt; const S = sim?.S, t = this.t;
       if (this.goto) { const k = 1 - Math.pow(.003, dt), gx = this.near(this.goto.x); cam.x += (gx - cam.x) * k; cam.y += (this.goto.y - cam.y) * k; if (Math.hypot(gx - cam.x, this.goto.y - cam.y) < 1.5) this.goto = null; this.clampCam(); }
       if (speed) this.hour = (this.hour + dt * .16) % 24; if (w.allDirty || w.dirty.size) this.farStale = true; this.flushDirty(); this.budget = 3;
-      if (sim) { this.updateActors(dt, speed); if (speed) this.updateBoats(dt); } if (speed || !sim) this.updateAnimals(dt);
+      let views = []; if (sim) { const seen = new Set(), rx = this.cv.width / cam.z / 2 + 52 * TS, ry = this.cv.height / cam.z / 2 + 52 * TS, far = this.orbit || cam.z < .5; views = far ? [] : this.sims.filter(s => Math.abs(this.near(s.S.cx * TS) - cam.x) < rx && Math.abs(s.S.cy * TS - cam.y) < ry); for (const s of views) this.as(s, () => { this.boats = s.vb ||= []; this.updateActors(dt, speed, seen); if (speed) this.updateBoats(dt); }); if (!far) this.cleanActors(seen, views); } if (speed || !sim) this.updateAnimals(dt);
       if (this.orbit) { for (const f of this.fx) f.t += dt; this.fx = this.fx.filter(f => f.t < f.l); this.parts = []; return this.frameOrbit(dt, speed || !sim); }
       this.localHour(); if (cam.z < .5) return this.frameFar(ui);
       const z = cam.z, vw = Math.ceil(this.cv.width / z) + 2, vh = Math.ceil(this.cv.height / z) + 2, b = this.b; if (this.buf.width !== vw || this.buf.height !== vh) { this.buf.width = this.nc.width = vw; this.buf.height = this.nc.height = vh; }
@@ -224,19 +232,20 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const tx0 = Math.max(w.wrap ? Math.ceil(wl / TS) : 0, (ox >> 4) - 1), tx1 = Math.min(w.wrap ? Math.ceil(wl / TS) + w.W - 1 : w.W - 1, (ox + vw >> 4) + 1), wx = x => w.wrap ? ((x % w.W) + w.W) % w.W : x, ty0 = Math.max(0, (oy >> 4) - 1), ty1 = Math.min(w.H - 1, (oy + vh >> 4) + 5);
       // Brilhos na água
       b.fillStyle = 'rgba(220,246,255,.75)'; for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) { const i = y * w.W + wx(x); if (w.terr[i] > T.SHALLOW) continue; const h = hash2(x, y, 9), ph = (t * .35 + h * 7) % 3; if (h < .34 && ph < 1) { const l = ph < .5 ? ph * 10 : (1 - ph) * 10; b.fillRect(x * TS + (h * 40 | 0) - l / 2 - ox | 0, y * TS + 5 + (h * 20 | 0) - oy, l | 0, 1); } }
-      for (const bt of this.boats) img(this.flipIf(Sprites.boat([0, 3, 3, 6][bt.k || 0], GOVS[gov].color), Math.cos(bt.a) < 0), bt.x - 14, bt.y - 24 + Math.sin(t * 2 + bt.hx) * 1);
+      this.drawBorders(b, ox, oy, tx0, tx1, ty0, ty1, wx);
+      for (const sm of views) for (const bt of sm.vb || []) img(this.flipIf(Sprites.boat([0, 3, 3, 6][bt.k || 0], GOVS[sm.S.gov].color), Math.cos(bt.a) < 0), bt.x - 14, bt.y - 24 + Math.sin(t * 2 + bt.hx) * 1);
       // Camada do chão: plantações e jardins
       const rows = new Map(), put = (y, f) => { let a = rows.get(y); if (!a) rows.set(y, a = []); a.push(f); };
-      if (S) for (const bd of S.blds) {
-        const s = BLD[bd.t].size, BX = this.near(bd.x * TS), bx = BX / TS; if (bx + s < tx0 || bx > tx1 || bd.y + s < ty0 || bd.y > ty1 + 4) continue;
+      for (const sm of views) for (const bd of sm.S.blds) {
+        const gov = sm.S.gov, s = BLD[bd.t].size, BX = this.near(bd.x * TS), bx = BX / TS; if (bx + s < tx0 || bx > tx1 || bd.y + s < ty0 || bd.y > ty1 + 4) continue;
         if (w.soft[w.i(bd.x, bd.y)] && bd.p >= 1) { img(Sprites.ground(bd.t, bd.lv, this.season(w.i(bd.x, bd.y), sea), gov), bd.x * TS, bd.y * TS); continue; }
         b.fillStyle = 'rgba(40,24,56,.22)'; if (bd.p >= 1) b.fillRect(BX + 3 - ox, (bd.y + s) * TS - 5 - oy, s * TS + 2, 5);
-        put(bd.y + s - 1, { y: (bd.y + s) * TS - 1, f: () => this.drawBld(bd, gov, speed) });
+        put(bd.y + s - 1, { y: (bd.y + s) * TS - 1, f: () => this.as(sm, () => this.drawBld(bd, gov, speed)) });
       }
       const shadow = Sprites.shadow ||= (() => { const c = document.createElement('canvas'); c.width = 20; c.height = 8; const x = c.getContext('2d'); x.fillStyle = 'rgba(40,24,56,.25)'; x.fillRect(4, 1, 12, 6); x.fillRect(2, 2, 16, 4); return c; })();
       const addActor = (x, y, f) => { const ty = clamp(y >> 4, 0, w.H - 1); x = this.near(x); if (x > ox - 40 && x < ox + vw + 40 && ty >= ty0 && ty <= ty1) put(ty, { y, f }); };
       for (const a of this.animals) addActor(a.x, a.y, () => { img(shadow, a.x - 9, a.y - 5); img(this.flipIf(Sprites.animal(a.kind, a.wait > 0 ? 0 : (t * 6 | 0) % 2), a.dir < 0), a.x - 9, a.y - 14); });
-      if (S) for (const a of this.actors.values()) if (!a.inside) addActor(a.x, a.y, () => this.drawActor(a, img, shadow, S, gov));
+      for (const a of this.actors.values()) if (!a.inside && views.includes(a.sm)) addActor(a.x, a.y, () => this.as(a.sm, () => this.drawActor(a, img, shadow, a.sm.S, a.sm.S.gov)));
       for (const i of w.volc) { if (w.terr[i] !== T.PEAK) continue; const vx = i % w.W * TS + 8, vy = (i / w.W | 0) * TS + 16, hot = this.fx.some(f => f.type === 'volcano' && Math.abs(f.x - vx) < 20); addActor(vx, vy, () => img(Sprites.volcano(hot ? 1 : 0), vx - 30, vy - 44)); if (Math.random() < .035) this.part(vx, vy - 38, { vy: -9, vx: 5, l: 4, c: '#8c8490', s: 4, type: 'smoke' }); }
       // Árvores, recursos, prédios e gente, linha por linha, de trás para a frente
       for (let y = ty0; y <= ty1; y++) {
@@ -261,7 +270,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const ox = this.cv.width / 2 + this.shiftX - cam.x * z, oy = this.cv.height / 2 + this.shiftY - cam.y * z; c.fillStyle = w.form === 'regional' ? '#1c3c70' : '#0e0a26'; c.fillRect(0, 0, this.cv.width, this.cv.height); c.imageSmoothingEnabled = false; c.save();
       if (w.wrap) { c.beginPath(); c.rect(Math.round(this.cv.width / 2 + this.shiftX - L * z / 2), 0, L * z, this.cv.height); c.clip(); } for (const k of w.wrap ? [-1, 0, 1] : [0]) c.drawImage(cv, Math.round(ox + k * L * z), Math.round(oy), L * z, H * TS * z); const n = this.darkness() * .34; if (n > .01) { c.fillStyle = `rgba(26,28,84,${n})`; c.fillRect(0, 0, this.cv.width, this.cv.height); } c.restore();
       if (ui) { c.save(); c.translate(ox, oy); c.scale(z, z); this.drawUi(c, 0, 0, ui); c.restore(); }
-      const S = this.sim?.S, s = Math.max(2, Math.round(this.dpr * 2)); this.mark = S ? [(ox + this.near(S.cx * TS + 16) * z) / s, (oy + (S.cy * TS + 16) * z) / s] : null; this.orbitLabel(c, { s });
+      const S = this.sim?.S, s = Math.max(2, Math.round(this.dpr * 2)); this.marks = this.sims.map(m => [m, (ox + this.near(m.S.cx * TS + 16) * z) / s, (oy + (m.S.cy * TS + 16) * z) / s]); this.orbitLabel(c, { s });
       const st = ui && ui.site; if (st) { const X = ox + this.near(st.x * TS + 16) * z, Y = oy + (st.y * TS + 16) * z; c.fillStyle = '#2b1d33'; c.fillRect(X - s, Y - 15 * s, 3 * s, 16 * s); c.fillRect(X, Y - 15 * s, 11 * s, 8 * s); c.fillStyle = '#f8d050'; c.fillRect(X + s, Y - 14 * s, 9 * s, 6 * s); c.fillStyle = '#fff3d8'; c.fillRect(X, Y - 14 * s, s, 14 * s); }
     }
     flipIf(c, f) { if (!f) return c; if (!c._f) { const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; const x = n.getContext('2d'); x.scale(-1, 1); x.drawImage(c, -c.width, 0); c._f = n; } return c._f; }
@@ -316,7 +325,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       b.fillStyle = 'rgba(30,30,80,.09)'; for (const c of this.clouds) { c.x = (c.x + dt * 7) % MW; const X = this.near(c.x - 300) - ox, Y = c.y % (this.w.H * TS) - oy; if (X < -260 || Y < -120 || X > vw + 200 || Y > vh + 120) continue; for (let j = -5; j <= 5; j++) { const l = Math.sqrt(25 - j * j) / 5 * c.s * (.75 + hash2(j, c.k) * .5); b.fillRect(X - l | 0, Y + j * 6 | 0, l * 2 | 0, 6); } }
       // Pássaros
       if (this.birds.length < 2 && Math.random() < dt * .06) this.birds.push({ x: ox - 30, y: oy + Math.random() * vh, v: 30 + Math.random() * 16, n: 3 + (Math.random() * 4 | 0) }); for (const q of this.birds) { q.x += q.v * dt; for (let k = 0; k < q.n; k++) { const X = q.x - ox - k * 11 | 0, Y = q.y - oy + (k % 2 ? k * 4 : -k * 4) | 0, f = Math.sin(t * 9 + k) > 0; b.fillStyle = '#fffaf0'; b.fillRect(X, Y, 3, 1); b.fillRect(X - 2, Y + (f ? -1 : 1), 2, 1); b.fillRect(X + 3, Y + (f ? -1 : 1), 2, 1); } } this.birds = this.birds.filter(q => q.x < ox + vw + 90);
-      const pt = this.path, FL = { vapor: 'airship', diesel: 'airship', relogio: 'balloon', solar: 'balloon', atomo: 'jet', cyber: 'hover', arcano: 'crystal' }[pt];
+      const pt = this.look, FL = { vapor: 'airship', diesel: 'airship', relogio: 'balloon', solar: 'balloon', atomo: 'jet', cyber: 'hover', arcano: 'crystal' }[pt];
       if (FL) { const n = pt === 'cyber' ? 12 : pt === 'arcano' ? 8 : 7, MH = this.w.H * TS, c = pt === 'diesel' ? '#6c7068' : pt === 'arcano' ? '#a060e8' : GOVS[S.gov].color; for (let k = 0; k < n; k++) { const v = { hover: 60, jet: 46, airship: 13, balloon: 8, crystal: 4 }[FL] * (.7 + hash2(k, 1, 5) * .6), cx0 = this.near(S.cx * TS), X = cx0 - 620 + ((hash2(k, 2, 5) * 1240 + t * v) % 1240) - ox, Y = S.cy * TS - 300 + hash2(k, 3, 5) * 560 + Math.sin(t * .8 + k * 2) * 5 - oy; if (X < -70 || Y < -60 || X > vw + 10 || Y > vh + 10 || oy > MH) continue; b.fillStyle = 'rgba(30,20,60,.16)'; if (FL !== 'hover') b.fillRect(X + 18 | 0, Y + 74 | 0, 30, 6); b.drawImage(Sprites.flyer(FL, FL === 'hover' ? ['#584c9c', '#8c3c84', '#2c5c8c'][k % 3] : c), X | 0, Y | 0); } }
       if (pt === 'apoc') { b.fillStyle = 'rgba(196,130,70,.13)'; b.fillRect(0, 0, vw, vh); } else if (pt === 'vapor') { b.fillStyle = 'rgba(200,140,70,.06)'; b.fillRect(0, 0, vw, vh); } else if (pt === 'bio') { b.fillStyle = '#d0ff70'; for (let k = 0; k < 40; k++) b.fillRect(((hash2(k, 31) * vw + Math.sin(t * .4 + k) * 22 - ox) % vw + vw) % vw | 0, ((hash2(k, 32) * vh - t * 7 - oy) % vh + vh) % vh | 0, 1 + k % 2, 1 + k % 2); }
       if (speed && !e.drought) { this.nextRain -= dt * (pt === 'cyber' ? 4 : 1); if (this.nextRain < 0) { this.rain = 10 + Math.random() * 14; this.nextRain = 70 + Math.random() * 120; } } if (this.rain > 0) this.rain -= dt;
@@ -332,24 +341,27 @@ var SS = globalThis.SS || (globalThis.SS = {});
       else if (S && w.form === 'plana') { const c = w.W / 2, a = Math.atan2(this.cam.y / TS - c, this.cam.x / TS - c), b = Math.atan2(S.cy - c, S.cx - c), d = Math.hypot(this.cam.x / TS - c, this.cam.y / TS - c) / c; let q = a - b; q = Math.atan2(Math.sin(q), Math.cos(q)); h -= q / (Math.PI * 2) * 24 * Math.min(1, d * 2.5); }
       return this.lh = ((h % 24) + 24) % 24;
     }
-    darkness() { if (!this.daynight) return 0; const h = this.lh ?? this.hour, d = this.dark0(h); return this.path === 'cyber' ? Math.max(.62, d) : d; }
+    darkness() { if (!this.daynight) return 0; const h = this.lh ?? this.hour, d = this.dark0(h); return this.look === 'cyber' ? Math.max(.62, d) : d; }
     dark0(h) { return h < 5 || h > 21 ? 1 : h < 7 ? (7 - h) / 2 : h > 18.5 ? (h - 18.5) / 2.5 : 0; }
     drawNight(b, vw, vh, ox, oy, S, gov) {
       const d = this.darkness(); if (d <= .01) return; const n = this.n, dusk = d < 1; n.globalCompositeOperation = 'source-over'; n.clearRect(0, 0, vw, vh); n.fillStyle = dusk && this.lh > 12 ? `rgba(${lerp(150, 26, d) | 0},${lerp(60, 28, d) | 0},${lerp(80, 84, d) | 0},${.56 * d})` : `rgba(26,28,84,${.56 * d})`; n.fillRect(0, 0, vw, vh); n.globalCompositeOperation = 'destination-out';
       const lit = [], gl = (x, y, s, a) => { n.globalAlpha = a; n.drawImage(this.glow, x - s / 2 | 0, y - s / 2 | 0, s, s); };
-      if (S) for (const bd of S.blds) { if (bd.p < 1 || bd.hp <= 0 || this.w.soft[this.w.i(bd.x, bd.y)]) continue; const X = this.near(bd.x * TS) - ox, Y = (bd.y + BLD[bd.t].size) * TS - oy; if (X < -90 || Y < -60 || X > vw + 90 || Y > vh + 110) continue; const sp = Sprites.building(bd.t, bd.lv, gov, this.path), fire = bd.t === 'center' && bd.lv < 2; if (S.era >= 6 && this.sim.energy.ratio < .5 && bd.lv > 5 && bd.id % 2) continue; if (fire) gl(X + 16, Y - 18, 190 + Math.sin(this.t * 7) * 6, 1); else if (sp.lights.length) { gl(X + BLD[bd.t].size * 8, Y - 14, 70 + bd.lv * 4, .85); lit.push([sp, X, Y, bd]); } }
+      for (const sm of this.sims) for (const bd of sm.S.blds) { const S = sm.S, gov = S.gov; if (bd.p < 1 || bd.hp <= 0 || this.w.soft[this.w.i(bd.x, bd.y)]) continue; const X = this.near(bd.x * TS) - ox, Y = (bd.y + BLD[bd.t].size) * TS - oy; if (X < -90 || Y < -60 || X > vw + 90 || Y > vh + 110) continue; const sp = Sprites.building(bd.t, bd.lv, gov, this.as(sm, () => this.path)), fire = bd.t === 'center' && bd.lv < 2; if (S.era >= 6 && sm.energy.ratio < .5 && bd.lv > 5 && bd.id % 2) continue; if (fire) gl(X + 16, Y - 18, 190 + Math.sin(this.t * 7) * 6, 1); else if (sp.lights.length) { gl(X + BLD[bd.t].size * 8, Y - 14, 70 + bd.lv * 4, .85); lit.push([sp, X, Y, bd]); } }
       if (this.sim) for (const i of this.sim.fire.keys()) gl(this.near(i % this.w.W * TS) + 8 - ox, (i / this.w.W | 0) * TS + 4 - oy, 90, 1);
-      n.globalAlpha = 1; b.drawImage(this.nc, 0, 0); for (const [sp, X, Y, bd] of lit) for (let k = 0; k < sp.lights.length; k++) { const [x, y, w, h, col] = sp.lights[k]; if (d < .4 || (!col && hash2(bd.id, k, this.hour > 12 ? 1 : 2) < .28)) continue; b.fillStyle = col || (this.path === 'cyber' ? ['#ffb0e8', '#a0f8ff', '#ffe890'][(bd.id + k) % 3] : bd.lv >= 8 ? '#d0fcff' : '#ffdf80'); b.fillRect(X + x | 0, Y + y | 0, w, h); }
+      n.globalAlpha = 1; b.drawImage(this.nc, 0, 0); for (const [sp, X, Y, bd] of lit) for (let k = 0; k < sp.lights.length; k++) { const [x, y, w, h, col] = sp.lights[k]; if (d < .4 || (!col && hash2(bd.id, k, this.hour > 12 ? 1 : 2) < .28)) continue; b.fillStyle = col || (this.look === 'cyber' ? ['#ffb0e8', '#a0f8ff', '#ffe890'][(bd.id + k) % 3] : bd.lv >= 8 ? '#d0fcff' : '#ffdf80'); b.fillRect(X + x | 0, Y + y | 0, w, h); }
       if (S && S.era < 6) { b.fillStyle = '#f4ff9c'; for (let k = 0; k < 26; k++) { const X = ((hash2(k, 21) * vw + Math.sin(this.t * .7 + k) * 18 - ox) % vw + vw) % vw, Y = ((hash2(k, 22) * vh + Math.cos(this.t * .5 + k * 2) * 14 - oy) % vh + vh) % vh; if (Math.sin(this.t * 2 + k * 3) > .2) b.fillRect(X | 0, Y | 0, 1, 1); } }
     }
     bracket(b, x, y, w, h, c) { const p = (this.t * 3 | 0) % 2; x -= 1 + p; y -= 1 + p; w += 2 + 2 * p; h += 2 + 2 * p; for (const [o, col] of [[1, SS_INK], [0, c]]) { b.fillStyle = col; for (const [u, v, s, q] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) { b.fillRect(s > 0 ? u : u - 6, (q > 0 ? v : v - 2) + o, 6, 2); b.fillRect(s > 0 ? u : u - 2, (q > 0 ? v : v - 6) + o, 2, 6); } } }
-    drawSel(b, ox, oy) { const s = this.sel; if (s.type === 'b') { const d = this.sim?.byId.get(s.id); if (!d) { this.sel = null; return; } const z = BLD[d.t].size * TS; this.bracket(b, this.near(d.x * TS) - ox, d.y * TS - oy, z, z, '#fff'); } else if (s.type === 'p') { const a = this.actors.get(s.id); if (!a) { this.sel = null; return; } const h = a.inside && this.sim.byId.get(a.inside); if (h) this.bracket(b, this.near(h.x * TS) - ox, h.y * TS - oy, 32, 32, '#f8d860'); else this.bracket(b, Math.round(this.near(a.x)) - 8 - ox, Math.round(a.y) - 16 - oy, 16, 18, '#f8d860'); if (s.follow) { this.cam.x += (this.near(a.x) - this.cam.x) * .08; this.cam.y += (a.y - this.cam.y) * .08; this.clampCam(); } } else this.bracket(b, this.near(s.x * TS) - ox, s.y * TS - oy, TS, TS, '#fff'); }
+    drawSel(b, ox, oy) { const s = this.sel; if (s.type === 'b') { const d = this.who(s.id)?.byId.get(s.id); if (!d) { this.sel = null; return; } const z = BLD[d.t].size * TS; this.bracket(b, this.near(d.x * TS) - ox, d.y * TS - oy, z, z, '#fff'); } else if (s.type === 'p') { const a = this.actors.get(s.id); if (!a) { this.sel = null; return; } const h = a.inside && a.sm.byId.get(a.inside); if (h) this.bracket(b, this.near(h.x * TS) - ox, h.y * TS - oy, 32, 32, '#f8d860'); else this.bracket(b, Math.round(this.near(a.x)) - 8 - ox, Math.round(a.y) - 16 - oy, 16, 18, '#f8d860'); if (s.follow) { this.cam.x += (this.near(a.x) - this.cam.x) * .08; this.cam.y += (a.y - this.cam.y) * .08; this.clampCam(); } } else this.bracket(b, this.near(s.x * TS) - ox, s.y * TS - oy, TS, TS, '#fff'); }
     drawUi(b, ox, oy, u) {
       if (u.brush && u.hover) { const r = u.brush; b.fillStyle = u.color || 'rgba(255,255,255,.35)'; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 1) b.fillRect(this.near((u.hover.x + x) * TS) - ox, (u.hover.y + y) * TS - oy, TS, TS); }
       if (u.tile && u.hover) this.bracket(b, this.near(u.hover.x * TS) - ox, u.hover.y * TS - oy, TS * (u.tile || 1), TS * (u.tile || 1), u.ok === false ? '#f06050' : '#fff');
       if (u.site) { const X = this.near(u.site.x * TS) - ox, Y = u.site.y * TS - oy; b.strokeStyle = 'rgba(255,244,200,.8)'; b.lineWidth = 2; b.setLineDash([6, 6]); b.lineDashOffset = -this.t * 8; b.beginPath(); b.arc(X + 16, Y + 16, 11 * TS, 0, 7); b.stroke(); b.setLineDash([]); this.bracket(b, X, Y, 32, 32, '#f8d860'); b.drawImage(Sprites.building('center', 0, 'bando').c, X - Sprites.PAD, Y + 32 - Sprites.HMAX + 3); b.drawImage(Sprites.flame((this.t * 8 | 0) % 4), X + 8, Y); }
     }
-    tileRGB(i) { const w = this.w; let c = PAL[w.terr[i]][w.temp[i] < 40 && w.form !== 'regional' ? 3 : 1][1]; if (w.tree[i]) c = [60, 130, 66]; if (w.road[i]) c = [222, 190, 140]; if (w.bld[i]) c = w.soft[i] ? [226, 190, 90] : [232, 84, 70]; if (w.volc.length && w.terr[i] === T.PEAK && w.volc.includes(i)) c = [255, 96, 32]; if (this.sim?.fire.has(i)) c = [255, 160, 40]; const p = Math.min(.6, w.poll[i] / 90); return p ? [lerp(c[0], 100, p), lerp(c[1], 84, p), lerp(c[2], 70, p)] : c; }
+    tagRGB(t) { const s = this.sims.find(s => s.S.tag === t); return s ? (s.rgb ||= rgb(s.S.color || '#e85446')) : [232, 84, 70]; }
+    // Marcos de fronteira entre povos
+    drawBorders(b, ox, oy, x0, x1, y0, y1, wx) { const w = this.w; if (this.sims.length < 2) return; for (let y = y0; y <= Math.min(y1, w.H - 2); y++) for (let x = x0; x <= x1; x++) { const i = y * w.W + wx(x), o = w.own[i]; if (!o || w.bld[i]) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (!w.inb(x + dx, y + dy)) continue; if (w.own[w.i(x + dx, y + dy)] === o) continue; const c = this.tagRGB(o); b.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},.8)`; const X = x * TS - ox, Y = y * TS - oy; if (dx) for (const k of [1, 9]) b.fillRect(X + (dx > 0 ? 13 : 1), Y + k, 2, 4); else for (const k of [1, 9]) b.fillRect(X + k, Y + (dy > 0 ? 13 : 1), 4, 2); } } }
+    tileRGB(i) { const w = this.w; let c = PAL[w.terr[i]][w.temp[i] < 40 && w.form !== 'regional' ? 3 : 1][1]; if (w.tree[i]) c = [60, 130, 66]; if (w.road[i]) c = [222, 190, 140]; if (w.bld[i]) c = w.soft[i] ? [226, 190, 90] : this.tagRGB(w.own[i]); if (w.volc.length && w.terr[i] === T.PEAK && w.volc.includes(i)) c = [255, 96, 32]; if (this.sim?.fire.has(i)) c = [255, 160, 40]; const p = Math.min(.6, w.poll[i] / 90); return p ? [lerp(c[0], 100, p), lerp(c[1], 84, p), lerp(c[2], 70, p)] : c; }
     minimap(ctx, S) { // 1 pixel por tile
       const w = this.w, im = ctx.createImageData(w.W, w.H), d = im.data; for (let i = 0; i < w.n; i++) { const c = this.tileRGB(i), o = i * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; } ctx.putImageData(im, 0, 0);
       const vw = this.cv.width / this.cam.z / TS, vh = this.cv.height / this.cam.z / TS; if (this.orbit) return; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; for (const o of w.wrap ? [-w.W, 0, w.W] : [0]) ctx.strokeRect(Math.round(this.cam.x / TS - vw / 2) + o + .5, Math.round(this.cam.y / TS - vh / 2) + .5, Math.round(vw), Math.round(vh));

@@ -107,3 +107,4 @@ details > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 @media (min-width: 821px) and (max-height: 800px) { #tools { gap: 2px; top: 96px; } #tools .btn { width: 42px; height: 42px; } #tools .btn .ic { width: 26px; height: 26px; } }
 .stat.val summary { grid-template-columns: 150px 1fr 32px 40px; } .stat.val summary small { text-align: right; font-size: 17px; } .stat.val > * + * { margin-top: 6px; } .stat.val .kv { padding: 2px 4px 6px 12px; }
 .toast .see { pointer-events: auto; display: block; margin-top: 7px; background: rgba(255, 243, 216, .16); color: inherit; border: 2px solid rgba(255, 243, 216, .7); padding: 2px 10px; font-size: 18px; } .toast .see:hover { background: rgba(255, 243, 216, .34); }
+.toast.mini { padding: 4px 8px 4px 14px; border-width: 2px; box-shadow: 0 0 0 3px var(--ink); display: flex; gap: 12px; align-items: center; opacity: .94; } .toast.mini .see { margin: 0; }

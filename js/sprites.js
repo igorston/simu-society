@@ -185,7 +185,9 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
   /* ---------- sociedades alternativas: o mesmo prédio, outra história ---------- */
   const TINT = { arcano: ['#8464d0', .2], relogio: ['#d09c44', .2], vapor: ['#a86430', .3], diesel: ['#4c4c44', .42], atomo: ['#78d8cc', .24], cyber: ['#1c1848', .64], solar: ['#f0f4c8', .16], bio: ['#6c9c38', .3], apoc: ['#8c5834', .42] };
+  const root = p => PATHS[p]?.look || p;
   function restyle(p, path, t, lv, w) {
+    if (PATHS[path].mix) { for (const q of PATHS[path].mix) restyle(p, q, t, lv, w); return; } // a fusão veste os dois estilos
     const [tc, ta] = TINT[path], x = p.x; x.globalCompositeOperation = 'source-atop'; x.globalAlpha = ta; x.fillStyle = tc; x.fillRect(-20, -120, 120, 160); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     const im = x.getImageData(0, 0, p.c.width, p.c.height).data, W = p.c.width, H = p.c.height, top = X => { const c = Math.round(X + p.ox); if (c < 0 || c >= W) return null; for (let y = 0; y < H; y++) if (im[(y * W + c) * 4 + 3] > 100) return y - p.oy; return null; };
     const T = X => top(X) ?? -10, gear = (cx, cy, r, c) => { for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; p.r(cx + Math.cos(a) * (r + .8) - 1, cy + Math.sin(a) * (r + .8) - 1, 2, 2, dk(c, .3)); } p.ell(cx, cy, r, r, (u, v) => u * u + v * v < .22 ? INK : u + v < -.2 ? lt(c, .4) : c); }, lamp = (a, b, c, d, col) => { p.r(a, b, c, d, col); p.lights.push([a, b, c, d, col]); }, flat = ['solar', 'quarry', 'launch', 'wind'].includes(t);
@@ -232,7 +234,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   const SKIN = ['#f8d0a4', '#e8b484', '#c88c5c', '#a86c44', '#84502f', '#6b3e28'], HAIR = ['#3a2430', '#5c3828', '#8c5830', '#c88c3c', '#b04c2c', '#2c2838'];
   function person(o) { // o: sk, hr, s, job, era, age, dir(0 baixo,1 cima,2 lado), f(0..3), carry
     return memo(`p${o.sk}${o.hr}${o.s}${o.job}${o.era}${o.age}${o.dir}${o.f}${styled(o.era, o.path)}`, () => {
-      const p = new P(14, 18), kid = o.age === 'c', ps = styled(o.era, o.path), sk = SKIN[o.sk], hr = o.age === 'e' ? '#dcd8e0' : ps === 'cyber' && o.hr % 2 ? ['#ff48c8', '#40f0ff', '#b8f040'][o.hr >> 1] : HAIR[o.hr], jc = ps ? mix(SS.JOBS[o.job].c, { arcano: '#7c54c0', relogio: '#a8783c', vapor: '#8c5434', diesel: '#54544c', atomo: '#f0a8a0', cyber: '#241c48', solar: '#f0e8a8', bio: '#88b048', apoc: '#8c6848' }[ps], .55) : SS.JOBS[o.job].c;
+      const p = new P(14, 18), kid = o.age === 'c', ps = root(styled(o.era, o.path)), sk = SKIN[o.sk], hr = o.age === 'e' ? '#dcd8e0' : ps === 'cyber' && o.hr % 2 ? ['#ff48c8', '#40f0ff', '#b8f040'][o.hr >> 1] : HAIR[o.hr], jc = ps ? mix(SS.JOBS[o.job].c, { arcano: '#7c54c0', relogio: '#a8783c', vapor: '#8c5434', diesel: '#54544c', atomo: '#f0a8a0', cyber: '#241c48', solar: '#f0e8a8', bio: '#88b048', apoc: '#8c6848' }[ps], .55) : SS.JOBS[o.job].c;
       const cl = o.era === 0 ? mix(jc, '#a87448', .55) : o.era === 9 ? mix(jc, '#ffffff', .45) : jc, leg = o.era === 0 ? sk : o.era < 5 ? '#7a5840' : o.era === 9 ? '#c8ccdc' : '#4c5478', y0 = kid ? 5 : 2, bh = kid ? 3 : 5, st = o.f === 1 ? 1 : o.f === 3 ? -1 : 0;
       const ly = y0 + 6 + bh, lh = kid ? 2 : 3;
       if (o.dir === 2) { p.r(6 + st, ly, 2, lh, dk(leg, .25)).r(6 - st, ly, 2, lh, leg); } else { p.r(5, ly, 2, lh - (st > 0 ? 1 : 0), leg).r(8, ly, 2, lh - (st < 0 ? 1 : 0), leg); }
@@ -325,6 +327,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     fist: ['..........', '..tt.tt...', '.tttttttt.', '.tttttttt.', '.ntttttttn', '.tnnnttttn', '..ttttttn.', '...tttnn..', '...rrrr...'],
     cup: ['..w.w.w...', '.wwwwwww..', '.oyooooycc', '.oyooooy.c', '.oyooooy.c', '.oyooooycc', '.oyooooy..', '.oooooYY..', '..........'],
     ufo: ['..........', '....ll....', '...lwll...', '..llllll..', '.ssssssss.', 'sysrsgsysS', '.SSSSSSSS.', '...y..y...', '..y....y..'],
+    flag: ['n.........', 'nrrrrrrr..', 'nrrrrrr...', 'nrrrrr....', 'nrrrrrr...', 'nrrrrrrr..', 'n.........', 'n.........', 'n.........'],
     path: ['nn......nn', '.nn....nn.', '..nn..nn..', '...nnnn...', '....nn....', '....nn....', '....nn....', '....nn....', '....nn....'],
     home: ['....rr....', '...rrrr...', '..rrrrrr..', '.rrrrrrrr.', 'rrrrrrrrrr', '.cccccccc.', '.clcnnclc.', '.cccnnccc.', '.cccnnccc.'],
     rocket: ['....ww....', '...wwws...', '...wbbs...', '...wwws...', '...wwws...', '..rwwwsr..', '.rrwwwsrr.', '.r..oo..r.', '....yy....'],

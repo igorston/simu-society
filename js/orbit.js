@@ -50,7 +50,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const ball = (cx, cy, r, f) => { for (let j = -r; j <= r; j++) { const l = Math.sqrt(r * r - j * j); x.fillStyle = f; x.fillRect(cx - l | 0, cy + j | 0, l * 2 | 0, 1); } };
       const ma = this.t * .09, mx = g.cx + Math.cos(ma) * R * 1.45, my = g.cy + Math.sin(ma) * R * .36 - 8, moon = () => { ball(mx, my, 9, '#c8c8dc'); ball(mx + 2, my + 1, 7, '#a8a8c4'); ball(mx - 2, my - 2, 2, '#e8e8f4'); };
       if (Math.sin(ma) < 0) moon(); ball(g.cx, g.cy, R + 4, 'rgba(96,170,255,.16)'); ball(g.cx, g.cy, R + 2, 'rgba(130,200,255,.32)'); x.drawImage(p, g.cx - R, g.cy - R); if (Math.sin(ma) >= 0) moon();
-      const S = this.sim?.S; this.mark = null; if (S) { let l = mod(S.cx / W - rot + .5, 1) - .5; if (Math.abs(l) < .24) { const la = ((S.cy + .5) / H - .5) * Math.PI, nx = Math.cos(la) * Math.sin(l * TAU), ny = Math.sin(la), c = Math.cos(TILT), q = Math.sin(TILT); this.mark = [g.cx + (nx * c - ny * q) * R, g.cy + (nx * q + ny * c) * R]; } }
+      this.marks = []; for (const m of this.sims) { const S = m.S, l = mod(S.cx / W - rot + .5, 1) - .5; if (Math.abs(l) < .24) { const la = ((S.cy + .5) / H - .5) * Math.PI, nx = Math.cos(la) * Math.sin(l * TAU), ny = Math.sin(la), c = Math.cos(TILT), q = Math.sin(TILT); this.marks.push([m, g.cx + (nx * c - ny * q) * R, g.cy + (nx * q + ny * c) * R]); } }
     },
     drawDisc(x, g) {
       const w = this.w, W = w.W, C = this.orbitColors(), { rx, ry, cx, cy } = g, t = this.t, A = this.discAng || 0, ca = Math.cos(A), sa = Math.sin(A);
@@ -72,11 +72,11 @@ var SS = globalThis.SS || (globalThis.SS = {});
       }
       const p = this.discCv ||= document.createElement('canvas'); if (p.width !== D.width || p.height !== D.height) { p.width = D.width; p.height = D.height; } p.getContext('2d').putImageData(D, 0, 0); x.drawImage(p, cx - rx, cy - ry);
       const at = (U, V) => [cx + (U * ca - V * sa) * rx, cy + (U * sa + V * ca) * ry]; const lum = (U, V, r, c1, c2) => { const [X, Y] = at(U, V); el(X, Y - 44 * u, r + 3, r + 3, 'rgba(255,240,170,.16)'); el(X, Y - 44 * u, r, r, c1); el(X - r * .25, Y - 44 * u - r * .25, r * .55, r * .55, c2); }; lum(-sx, -sy, 6 * u + 1, '#c4c8dc', '#f0f2fa'); lum(sx, sy, 9 * u + 1, '#f8c848', '#fff4b0');
-      this.mark = this.sim ? at(ct.x, ct.y) : null;
+      this.marks = this.sims.map(m => [m, ...at((m.S.cx + .5) / w.W * 2 - 1, (m.S.cy + .5) / w.H * 2 - 1)]);
     },
     orbitLabel(c, g) {
-      if (!this.mark || !this.sim) return; const S = this.sim.S, X = this.mark[0] * g.s, Y = this.mark[1] * g.s, col = GOVS[S.gov].color, s = g.s; c.fillStyle = '#2b1d33'; c.fillRect(X - s, Y - 15 * s, 3 * s, 16 * s); c.fillRect(X, Y - 15 * s, 11 * s, 8 * s); c.fillStyle = '#fff3d8'; c.fillRect(X, Y - 14 * s, s, 14 * s); c.fillStyle = col; c.fillRect(X + s, Y - 14 * s, 9 * s, 6 * s);
-      c.font = `${Math.round(21 * this.dpr)}px Jersey`; c.textBaseline = 'middle'; const tw = c.measureText(S.name).width; c.fillStyle = 'rgba(43,29,51,.88)'; c.fillRect(X + 13 * s, Y - 11 * s - 14 * this.dpr, tw + 16 * this.dpr, 28 * this.dpr); c.fillStyle = '#fff3d8'; c.fillText(S.name, X + 13 * s + 8 * this.dpr, Y - 11 * s);
+      const h = this.sim; if (!h) return; const pl = h.planet, s = g.s; c.textBaseline = 'middle'; c.font = `${Math.round(21 * this.dpr)}px Jersey`;
+      for (const [m, x, y] of [...this.marks].reverse()) { const me = m === h, X = x * s, Y = y * s, know = me || pl?.known(h, m), k = me ? s : s * .8, name = know ? m.S.name : 'Povo desconhecido'; c.fillStyle = '#2b1d33'; c.fillRect(X - k, Y - 15 * k, 3 * k, 16 * k); c.fillRect(X, Y - 15 * k, 11 * k, 8 * k); c.fillStyle = '#fff3d8'; c.fillRect(X, Y - 14 * k, k, 14 * k); c.fillStyle = m.S.color || GOVS[m.S.gov].color; c.fillRect(X + k, Y - 14 * k, 9 * k, 6 * k); const tw = c.measureText(name).width, b = (me ? 28 : 24) * this.dpr; c.fillStyle = me ? 'rgba(43,29,51,.92)' : 'rgba(43,29,51,.7)'; c.fillRect(X + 13 * k, Y - 11 * k - b / 2, tw + 14 * this.dpr, b); c.fillStyle = know ? '#fff3d8' : '#b8a8b8'; c.fillText(name, X + 13 * k + 7 * this.dpr, Y - 11 * k); }
     },
   };
   Object.assign(SS.Renderer.prototype, Orbit);

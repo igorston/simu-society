@@ -23,6 +23,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       this.fert = new Uint8Array(n); this.res = new Uint8Array(n); this.amt = new Uint8Array(n);
       this.road = new Uint8Array(n); this.poll = new Float32Array(n); this.bld = new Int32Array(n); this.soft = new Uint8Array(n);
       this.volc = []; // tiles dos vulcões
+      this.own = new Uint8Array(n); // povo dono de cada tile (0 = ninguém)
       this.dirty = new Set(); this.allDirty = true;
       this.version = 0;
     }
