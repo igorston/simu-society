@@ -31,7 +31,8 @@ Há três espaços de salvamento. O mundo aberto é salvo sozinho no espaço del
 - **Mundo**: cada semente gera um mundo único, sempre pelas mesmas regras geográficas. Placas tectônicas erguem cordilheiras e vulcões onde colidem; ventos levam chuva do mar e deixam desertos atrás das montanhas; rios descem até o mar e se juntam; metal aparece nas cordilheiras e carvão nas bacias antigas. Há mapa aberto, planeta esférico e Terra plana, de Pequeno a Gigante. Em "Vários continentes" dá para escolher quantos, até 4 no Pequeno e 8 no Gigante. Continente é uma massa grande de terra; o resto são ilhas, que não entram na conta.
 - **Água**: rios e lagos são água doce, separada do mar. Enchente só acontece onde choveu mais do que o chão escoa, e só no trecho de rio encharcado; mata, aquedutos e canais ajudam. Tsunami nasce em falhas entre placas e atinge a costa próxima. Do mar vem também, com o clima aquecido, o avanço da costa. A pé só se atravessa a rasa. A funda pede barcos, que gastam madeira, envelhecem e vão mais longe a cada era.
 - **Clima**: cinco regiões, com estações próprias. No temperado a neve avança e recua em manchas; nos trópicos alternam chuva e seca; o deserto tem poeira; o polo, noite longa. Colheita, lenha, luz do dia e tempo seguem a região, e o outro hemisfério vive a estação oposta.
-- **Decisões**: cada opção mostra ganhos, custos, apoio e a chance de dar certo, que depende de escolas, guardas, templos, ordem e honestidade. Fracassar deixa o custo e nada sai do papel: o tempo passa e é preciso tentar de novo. O que se decide fundar aparece no mapa: cada divindade adotada ganha um templo, a escola prometida vira escola, a fronteira fechada vira muro.
+- **Decisões**: cada opção mostra o que se ganha, o que se perde, o apoio e uma noção da chance, sem números. O tamanho do ganho depende do povo: a mesma academia rende pouco entre guerreiros e muito entre estudiosos, e cresce se o povo mudar. Fracassar deixa o custo e nada sai do papel.
+- **Temperamento e ambição**: cada povo do computador arrisca à sua maneira e persegue um sonho por vez, como conquistar, enriquecer, converter ou unir. O sonho muda com as gerações.
 - **Mudança gradual**: na virada de era, a cidade se renova do centro para fora, uma construção por vez, entre andaimes e com material. Ruas, roupas, bandeiras e o estilo das sociedades alternativas também mudam aos poucos. Um governo novo assume em cerca de cinco ciclos, e o povo acompanha em uns dez.
 - **Aprovação**: da Era Moderna em diante, o povo avalia saúde, educação e segurança. Só cobra quem sabe que pode: pouca escola, censura, autoritarismo e púlpito baixam a exigência. Governo mal avaliado perde nas urnas ou enfrenta as ruas.
 - **Trabalho**: o povo pende para o recurso farto e próximo que combina com seus traços, sem abandonar os outros. Buscar longe rende menos.
@@ -40,6 +41,9 @@ Há três espaços de salvamento. O mundo aberto é salvo sozinho no espaço del
 - **Consequências da guerra**: o cerco dura meses à vista de todos. Morrem soldados e civis, bairros e lavouras queimam, estradas se rompem, refugiados atravessam fronteiras e covas ficam no mapa. A terra arrasada pesa por anos, e a paz traz o balanço de mortos e ruínas. Um povo desesperado com arsenal atômico pode usá-lo, e ser respondido.
 - **O preço e o prêmio**: lutar consome comida, armas, tesouro e paciência. Quem vence leva bairros e campos da fronteira, espólio, tributo por anos, saberes e prestígio. Os povos fazem essa conta antes de declarar guerra, e quem perdeu terras pode querer de volta.
 - **Relações**: cada par de povos tem amizade e tensão, com os motivos à vista. Com influência, dá para enviar presentes e missões, socorrer, firmar pactos, abrir ou fechar a fronteira, embargar, mediar, espiar e agitar. Os outros fazem o mesmo. Riqueza sem defesa atrai vizinhos que cobram para não atacar.
+- **Saber que muda de mãos**: vencer batalhas, tomar cidades e absorver povos pode trazer descobertas, com sorte. Comprar é quase certo, mas custa caro. Quem vive da troca paga menos e contrata defesa.
+- **Povos menores**: aldeias que seguem, atrasadas, a época dos vizinhos. Dá para presentear, comprar o segredo delas, convidá-las ou tomá-las. Cercadas pelo crescimento de um povo, acabam absorvidas.
+- **Cisão**: fome, leis duras, desigualdade, distância ou falta de casas fazem a margem querer partir. Um povo novo pode nascer em paz, com ajuda ou à força.
 - **Povos englobados**: quem é absorvido ou perde terras não esquece. A revolta cede com alegria, liberdade e tempo, ou cresce até o povo se separar e voltar ao mapa. Quem engole vizinhos assusta os outros.
 - **Peso do território**: terra grande come mais pelo caminho, pede manutenção e encarece saberes, viradas de era e reformas distantes. O centro evolui primeiro, e a periferia fica eras atrás. Também deixa as crises mais prováveis e mais rápidas. Escolas, bancos, guardas e comunicação aliviam; terra tomada pesa mais.
 - **Crises**: fome, economia, peste, sucessão, separatismo, apagão e terra exausta. Nenhuma passa sozinha. Pedem respostas caras, crescem enquanto a causa existir e, no limite, derrubam ou extinguem um povo.
@@ -86,6 +90,9 @@ JavaScript puro, sem dependências nem build. Arte e música são geradas por c�
 | `js/bonds.js` | Amizade, tensão, tratados e gestos entre povos |
 | `js/crisis.js` | Crises, povos englobados e separações |
 | `js/minds.js` | Governantes, projetos de gênios e risco das figuras |
+| `js/lore.js` | Saber por conquista e compra, e povos menores |
+| `js/rift.js` | Cisão: um povo que nasce de outro |
+| `js/spirit.js` | Aptidões, temperamento e ambição de cada povo |
 | `js/polity.js` | Chance das decisões, transição de governo e aprovação |
 | `js/watch.js` | Modo Observar |
 | `js/sprites.js` | Pixel art procedural |

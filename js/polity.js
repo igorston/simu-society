@@ -13,7 +13,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     { t: 'Ensinar só o necessário', d: 'Contas e obediência. História, não.', eff: { ctrl: .25, gold: 2, mod: 'Escolas vigiadas', mods: { know: -.15, stab: 4 }, years: 20, vals: { curio: -7 } }, lean: { curio: -.9, liberty: -.5 } }] });
 
   /* ---------- ganhos e perdas de uma escolha ---------- */
-  const KW = { happy: 1, stab: 1, food: .08, wood: .08, stone: .08, metal: .1, know: .04, knowPct: 14, foodPct: 20, pop: 1.2, gold: 2, xp: 20, relief: 4, trees: 60, polldrop: 20, climate: -60, infl: -20, blame: -.5, serv: 8, game: 12, sev: -.5, folk: -.2 };
+  const KW = { happy: 1, stab: 1, food: .08, wood: .08, stone: .08, metal: .1, know: .04, knowPct: 14, foodPct: 20, pop: 1.2, gold: 2, xp: 20, relief: 4, trees: 60, polldrop: 20, climate: -60, infl: -20, blame: -.5, serv: 8, game: 12, sev: -.5, folk: -.2, rift: -.25 };
   function weigh(e) {
     let g = 0, l = 0; const put = v => { if (v > 0) g += v; else l -= v; };
     for (const k in e || {}) { const v = e[k]; if (k === 'mods') for (const m in v) put(SS.ABS[m] ? v[m] : v[m] * 40 * (m === 'poll' ? -1 : 1)); else if (k === 'ills') for (const m in v) put(-v[m] * .6); else if (k === 'works') put(v.length * 5); else if (KW[k] && typeof v === 'number') put(v * KW[k]); }
@@ -32,7 +32,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     const o = {}; for (const k in e) {
       const v = e[k]; if (k === 'works' || k === 'mod' || k === 'years') continue;
       if (k === 'mods') { const m = {}; for (const q in v) if (q === 'poll' ? v[q] > 0 : v[q] < 0) m[q] = v[q]; if (Object.keys(m).length) { o.mod = `${e.mod}: deu errado`; o.mods = m; o.years = Math.min(12, e.years || 12); } }
-      else if (k === 'ills') { o.ills ||= {}; for (const q in v) if (v[q] > 0) o.ills[q] = v[q]; } else if (k === 'sev') o.sev = 7;
+      else if (k === 'ills') { o.ills ||= {}; for (const q in v) if (v[q] > 0) o.ills[q] = v[q]; } else if (k === 'sev') o.sev = 7; else if (k === 'rift') o.rift = 10;
       else if (POSITIVE.includes(k)) { if (v < 0) o[k] = k === 'pop' ? v : Math.round(v * 115) / 100; } else if (NEGATIVE.includes(k) && v > 0) o[k] = v;
     }
     o.stab = (o.stab || 0) - 4; o.happy = (o.happy || 0) - 3; return o;

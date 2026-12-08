@@ -9,8 +9,8 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
   class Planet {
     constructor(host, data) {
-      this.host = host; this.w = host.w; this.sims = [host]; this.rel = data?.rel || {}; this.gone = data?.gone || []; this.camps = data?.camps || []; this.graves = data?.graves || []; host.planet = this; host.S.tag ??= 1; host.S.color ??= COLORS[0]; host.S.dip ||= []; this.rng = new Rng(data?.rng ?? SS.hashStr(host.S.name + host.S.cx) ^ host.rng.s);
-      for (const S of data?.others || []) this.join(new Sim(this.w, { load: S, guest: true })); this.territory();
+      this.host = host; this.w = host.w; this.sims = [host]; this.rel = data?.rel || {}; this.gone = data?.gone || []; this.camps = data?.camps || []; this.graves = data?.graves || []; this.tribes = data?.tribes || null; host.planet = this; host.S.tag ??= 1; host.S.color ??= COLORS[0]; host.S.dip ||= []; this.rng = new Rng(data?.rng ?? SS.hashStr(host.S.name + host.S.cx) ^ host.rng.s);
+      for (const S of data?.others || []) this.join(new Sim(this.w, { load: S, guest: true })); this.territory(); if (data && !this.tribes) this.seedTribes(); /* mundos de antes dos povos menores ganham os seus */ this.tribes ||= [];
     }
     // O que acontece com os outros aparece no mapa, mas não vira aviso
     join(g) { g.S.watch = this.host.S.watch; g.on((t, d) => { if (g === this.host) return; if (t === 'fx' && !d.good) this.host.emit('quiet', { ...d, src: g.S.tag }); else if (t === 'era' && this.sees(g)) this.host.log('info', `${g.S.name} entra na ${g.eraName()}.`, g.S.cx, g.S.cy, 1); else if (t === 'launch' && this.sees(g)) this.news('era', `${g.S.name} parte para as estrelas.`, g, null, true); }); g.planet = this; g.fire = this.host.fire; g.S.auto = true; g.S.free = false; this.sims.push(g); }
@@ -28,7 +28,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
         if (!best) continue; const pre = rng.pick(PRESETS), vary = o => Object.fromEntries(Object.entries(o).map(([a, v]) => [a, clamp(Math.round(v + rng.range(-9, 9)), 0, 100)])), name = names.splice(Math.floor(rng.next() * names.length), 1)[0] || 'Povo distante';
         const g = new Sim(w, { guest: true, tag: k + 1, name, seed: name + rng.next(), site: best, vals: vary(pre.vals), tend: vary(pre.tend), pop: rng.int(9, 15), auto: true, disasters: host.S.disasters }); g.S.tag = k + 1; g.S.color = COLORS[k % COLORS.length]; g.S.kind = pre.name; p.join(g);
       }
-      p.territory(); return p;
+      p.territory(); p.seedTribes(); return p;
     }
     far(ax, ay, bx, by) { let d = Math.abs(ax - bx); if (this.w.wrap) d = Math.min(d, this.w.W - d); return Math.hypot(d, ay - by); }
     dist(a, b) { return this.far(a.S.cx, a.S.cy, b.S.cx, b.S.cy); }
@@ -49,7 +49,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     volcanoes() { const h = this.host, w = this.w; if (!h.S.disasters) return; for (const i of w.volc) { if (w.terr[i] !== T.PEAK || !this.rng.chance(.001 * h.S.disasters / 50)) continue; const x = i % w.W, y = i / w.W | 0; if (this.sims.some(s => this.far(x, y, s.S.cx, s.S.cy) < 34)) continue; h.lava(x, y); h.emit('quiet', { id: 'vulcao', x, y }); } }
     // Cada construção reivindica a terra em volta. Quem chegou primeiro fica.
     territory() {
-      const { w } = this, old = w.own, nw = new Uint8Array(w.n); for (const s of this.sims) { const tag = s.S.tag; for (const b of s.S.blds) { if (b.gone) continue; const r = b.t === 'center' ? 9 + Math.floor(s.S.era / 2) : 5; for (let y = b.y - r; y <= b.y + r; y++) for (let x = b.x - r; x <= b.x + r; x++) { if (!w.inb(x, y) || (x - b.x) ** 2 + (y - b.y) ** 2 > r * r) continue; const i = w.i(x, y); if (!nw[i] || (old[i] === tag && nw[i] !== old[i])) nw[i] = tag; } } }
+      const { w } = this, old = w.own, nw = new Uint8Array(w.n); this.claimTribes(nw); for (const s of this.sims) { const tag = s.S.tag; for (const b of s.S.blds) { if (b.gone) continue; const r = b.t === 'center' ? 9 + Math.floor(s.S.era / 2) : 5; for (let y = b.y - r; y <= b.y + r; y++) for (let x = b.x - r; x <= b.x + r; x++) { if (!w.inb(x, y) || (x - b.x) ** 2 + (y - b.y) ** 2 > r * r) continue; const i = w.i(x, y); if (!nw[i] || (old[i] === tag && nw[i] !== old[i])) nw[i] = tag; } } }
       let ch = 0; for (let i = 0; i < w.n; i++) if (nw[i] !== old[i]) { ch = 1; if (w.road[i]) w.mark(i); } if (ch) w.own = nw; // sem mudança, a camada de cores não precisa ser refeita
     }
 
@@ -130,5 +130,5 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
     pack() { const [L, H] = this.host.S.watch ? [80, 400] : [30, 3]; for (const g of this.guests) { g.S.rng = g.rng.s; if (g.S.log.length > L) g.S.log.splice(0, g.S.log.length - L); if (g.S.hist.length > H) g.S.hist.splice(0, g.S.hist.length - H); } return { others: this.guests.map(g => g.S), rel: this.rel, gone: this.gone, camps: this.camps, graves: this.graves, rng: this.rng.s }; }
   }
-  Object.assign(SS, { Planet, REL_STATE: STATE });
+  Object.assign(SS, { Planet, REL_STATE: STATE, PEOPLE_NAMES: NAMES, PEOPLE_COLORS: COLORS });
 })();

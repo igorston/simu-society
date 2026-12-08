@@ -83,10 +83,18 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (!s) { if (this.scenes.size > 330) { let a = null; for (const [q, v] of this.scenes) if (!a || v.used < a[1].used) a = [q, v]; this.scenes.delete(a[0]); } s = { c: document.createElement('canvas'), used: now }; s.c.width = s.c.height = CP; s.x = s.c.getContext('2d'); this.scenes.set(k, s); }
       s.stale = false; s.sea = sea; s.t = now + Math.random() * 4; this.paintScene(s.x, this.ccx(cx), cy, sea); return s.c;
     }
+    // Aldeias dos povos menores: três casas, uma bandeira e gente em volta
+    drawTribes(put, x0, x1, y0, y1, live) {
+      for (const t of this.sim?.planet?.tribes || []) {
+        const nx = this.near(t.x * TS) / TS; if (nx + 5 < x0 || nx - 4 > x1 || t.y + 4 < y0 || t.y - 4 > y1) continue; [[-1, -1, 0], [1, -1, 1], [0, 1, 2]].forEach(([a, b, k]) => { const bd = { t: 'house', id: t.tag * 10 + k, x: t.x + a, y: t.y + b, lv: t.era, p: 1, hp: 100, sty: 'classico', gv: 'bando' }; if (k < 2 || t.pop > 5) put(bd.y + 1, { y: (bd.y + 2) * TS - 1, f: () => this.drawBld(bd, 'bando', 0) }); });
+        put(t.y + 2, { y: (t.y + 2) * TS + 13, f: () => { const b = this.b, X = Math.round(this.near(t.x * TS)) - 10 - this.ox, Y = (t.y + 3) * TS - 34 - this.oy; b.fillStyle = '#2b1d33'; b.fillRect(X - 1, Y - 1, 3, 32); b.fillRect(X + 1, Y - 1, 13, 10); b.fillStyle = t.c; b.fillRect(X + 1, Y, 11, 7); } });
+        if (live) for (let k = 0; k < Math.min(4, t.pop >> 1); k++) { const g = this.t * .25 + k * 1.7 + t.tag, X = t.x * TS + 16 + Math.cos(g) * (34 + k * 5), Y = t.y * TS + 22 + Math.sin(g * 1.3) * 30, i = this.w.i(clamp(X / TS | 0, 0, this.w.W - 1), clamp(Y / TS | 0, 0, this.w.H - 1)); if (this.w.isWater(i) || this.w.bld[i]) continue; put(clamp(Y >> 4, 0, this.w.H - 1), { y: Y, f: () => { const c = Sprites.person({ sk: (t.tag + k) % 6, hr: (k * 5 + t.tag) % 6, s: k % 2, job: 'forager', era: t.era, age: 'a', dir: 2, f: (this.t * 5 + k | 0) % 4, path: 'classico' }); this.b.drawImage(this.flipIf(c, Math.sin(g) > 0), Math.round(this.near(X)) - 7 - this.ox, Math.round(Y) - 15 - this.oy); } }); }
+      }
+    }
     paintScene(x, cx, cy, sea) {
       const { w } = this, b0 = this.b, ox0 = this.ox, oy0 = this.oy, ox = cx * CP, oy = cy * CP, bud = this.budget; this.budget = 1; x.drawImage(this.chunk(cx, cy, sea), 0, 0); this.budget = bud; this.b = x; this.ox = ox; this.oy = oy; this.still = true;
       const img = (c, X, Y) => x.drawImage(c, Math.round(X) - ox, Math.round(Y) - oy), rows = new Map(), put = (y, f) => { let a = rows.get(y); if (!a) rows.set(y, a = []); a.push(f); }, tx0 = cx * CT - 2, tx1 = cx * CT + CT + 1, ty0 = cy * CT - 2, ty1 = cy * CT + CT + 6, sh = this.shadow();
-      for (const sm of this.sims) for (const bd of sm.S.blds) { const s = BLD[bd.t].size; if (bd.x + s < tx0 || bd.x > tx1 || bd.y + s < ty0 || bd.y > ty1) continue; const gov = sm.S.gov; if (w.soft[w.i(bd.x, bd.y)] && bd.p >= 1) { img(Sprites.ground(bd.t, bd.lv, (q => q === 4 ? 2 : q)(this.season(w.i(bd.x, bd.y), sea)), gov), bd.x * TS, bd.y * TS); continue; } put(bd.y + s - 1, { y: (bd.y + s) * TS - 1, f: () => this.as(sm, () => this.drawBld(bd, gov, 0)) }); }
+      for (const sm of this.sims) for (const bd of sm.S.blds) { const s = BLD[bd.t].size; if (bd.x + s < tx0 || bd.x > tx1 || bd.y + s < ty0 || bd.y > ty1) continue; const gov = sm.S.gov; if (w.soft[w.i(bd.x, bd.y)] && bd.p >= 1) { img(Sprites.ground(bd.t, bd.lv, (q => q === 4 ? 2 : q)(this.season(w.i(bd.x, bd.y), sea)), gov), bd.x * TS, bd.y * TS); continue; } put(bd.y + s - 1, { y: (bd.y + s) * TS - 1, f: () => this.as(sm, () => this.drawBld(bd, gov, 0)) }); } this.drawTribes(put, tx0, tx1, ty0, ty1, false);
       for (const i of w.volc) if (w.terr[i] === T.PEAK) { const X = i % w.W, Y = i / w.W | 0; if (X > tx0 - 2 && X < tx1 + 2 && Y >= ty0 && Y <= ty1) put(Y, { y: Y * TS + 16, f: () => img(Sprites.volcano(0), X * TS - 22, Y * TS - 28) }); }
       for (let y = Math.max(0, ty0); y <= Math.min(w.H - 1, ty1); y++) { const list = rows.get(y) || []; for (let X = tx0; X <= tx1; X++) if (w.inb(X, y)) this.treeAt(X, y, sea, list, img, sh, X); list.sort((a, c) => a.y - c.y); for (const o of list) o.f(); }
       this.b = b0; this.ox = ox0; this.oy = oy0; this.still = false;
@@ -348,6 +356,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
         b.fillStyle = 'rgba(40,24,56,.22)'; if (bd.p >= 1) b.fillRect(BX + 3 - ox, (bd.y + s) * TS - 5 - oy, s * TS + 2, 5);
         put(bd.y + s - 1, { y: (bd.y + s) * TS - 1, f: () => this.as(sm, () => this.drawBld(bd, gov, speed)) });
       }
+      if (!pre) this.drawTribes(put, tx0, tx1, ty0, ty1 + 4, true);
       const shadow = this.shadow();
       const addActor = (x, y, f) => { const ty = clamp(y >> 4, 0, w.H - 1); x = this.near(x); if (x > ox - 40 && x < ox + vw + 40 && ty >= ty0 && ty <= ty1) put(ty, { y, f }); };
       if (!mini) for (const a of this.animals) addActor(a.x, a.y, () => { img(shadow, a.x - 9, a.y - 5); const c = Sprites.animal(a.kind, a.wait > 0 ? 0 : (t * 6 | 0) % 2); img(this.flipIf(c, a.dir < 0), a.x - (c.width >> 1), a.y - c.height + 2); }); if (!mini) { for (const g of sim?.planet?.graves || []) if (w.wildOk(w.i(g.x, g.y))) { const X = g.x * TS + 8, Y = g.y * TS + 14; addActor(X, Y, () => img(Sprites.graves(g.e, g.n > 500 ? 1 : 0), X - 17, Y - 18)); } this.drawTrade(addActor, img, shadow); this.drawCamps(addActor, img, shadow); }
@@ -483,7 +492,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (u.tile && u.hover) this.bracket(b, this.near(u.hover.x * TS) - ox, u.hover.y * TS - oy, TS * (u.tile || 1), TS * (u.tile || 1), u.ok === false ? '#f06050' : '#fff');
       if (u.site) { const X = this.near(u.site.x * TS) - ox, Y = u.site.y * TS - oy; b.strokeStyle = 'rgba(255,244,200,.8)'; b.lineWidth = 2; b.setLineDash([6, 6]); b.lineDashOffset = -this.t * 8; b.beginPath(); b.arc(X + 16, Y + 16, 11 * TS, 0, 7); b.stroke(); b.setLineDash([]); this.bracket(b, X, Y, 32, 32, '#f8d860'); b.drawImage(Sprites.building('center', 0, 'bando').c, X - Sprites.PAD, Y + 32 - Sprites.HMAX + 3); b.drawImage(Sprites.flame((this.t * 8 | 0) % 4), X + 8, Y); }
     }
-    tagRGB(t) { const c = this.tagC ||= new Map(), k = c.get(t); if (k && k.s.S.color === k.c) return k.v; const s = this.sims.find(s => s.S.tag === t); if (s) { const v = rgb(s.S.color || '#e85446'); c.set(t, { s, c: s.S.color, v }); return v; } return s ? (s.rgb ||= rgb(s.S.color || '#e85446')) : [232, 84, 70]; }
+    tagRGB(t) { if (t >= SS.TRIBE_TAG) { const q = this.sim?.planet?.tribeAt(t); return q ? rgb(q.c) : [180, 170, 150]; } const c = this.tagC ||= new Map(), k = c.get(t); if (k && k.s.S.color === k.c) return k.v; const s = this.sims.find(s => s.S.tag === t); if (s) { const v = rgb(s.S.color || '#e85446'); c.set(t, { s, c: s.S.color, v }); return v; } return s ? (s.rgb ||= rgb(s.S.color || '#e85446')) : [232, 84, 70]; }
     // Marcos de fronteira entre povos
     // Camada política: 4 pixels por tile, com a cor de cada povo por dentro e uma linha forte na fronteira. Refeita só quando o território muda.
     politLayer() {

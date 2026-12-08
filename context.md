@@ -31,6 +31,9 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 
 **Decisões e governo**
 - Toda decisão tem ganhos, perdas e chance de falhar, além do apoio popular. Falhar é não implementar: paga-se o custo, o tempo passa e a evolução atrasa.
+- O cartão diz o que se ganha e o que se perde, nunca quanto. O ganho depende da sociedade e muda com ela. As interações se aprendem jogando, sem textos explicativos.
+- Gênios só propõem projetos da própria área.
+- Povos do computador não buscam sempre o caminho seguro: têm ousadia e ambição próprias.
 - Deixar uma figura falar é um risco que quem joga assume, não uma troca certa de governo ou de fé.
 - Gênios trazem propostas de desfecho escondido, e algumas prejudicam.
 - O que se decide tem que aparecer no mapa: divindade vira templo, escola vira escola, fronteira vira muro.
@@ -44,6 +47,10 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - Território grande não é uma crise. É um peso: consome mais, custa mais para manter e melhorar, evolui de forma desigual, atrasa o povo diante dos vizinhos e favorece as outras crises.
 - Nem tudo é guerra: há tensão, pactos, embargos, fronteiras fechadas, espionagem e mediação.
 - Absorver um povo traz tensão duradoura, e ele pode voltar a existir.
+- Conquista dá uma chance de aprender; compra é quase certa e cara.
+- Povos menores têm evolução limitada e seguem os vizinhos. Servem de apoio: conquista, compra de saber e absorção.
+- Um povo pode nascer de outro, por divisão ou insatisfação.
+- O peso do território cede com terreno fácil, governo adequado, recursos por perto e distância dos outros povos.
 - Os povos precisam ser fáceis de distinguir no mapa e do espaço.
 
 **Clima**
@@ -64,8 +71,8 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 
 ## Estado atual
 
-- Todos os sistemas acima estão no jogo, cobertos por 67 testes.
-- O Clã guerreiro é, de propósito, o povo mais difícil e mais lento.
+- Todos os sistemas acima estão no jogo, cobertos por 74 testes.
+- O Clã guerreiro e os Trocadores de conchas seguem mais lentos que os outros, mas sobrevivem: um aprende conquistando, o outro comprando. Cada povo sente a vida conforme seus valores, como a honra das armas ou o gosto pelo ofício.
 - Campanhas militares saem sozinhas, conforme a postura escolhida no conselho.
 - Há três espaços com salvamento automático e exclusão, além de baixar e abrir mundos em arquivo.
 

@@ -56,7 +56,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       }
       const S0 = this.S; // Só é Sandbox quem nasceu Sandbox. Mundos de antes dos modos não têm a marca de origem (ou a ganharam depois, no fim do objeto) e seguem como História.
       if (o.load) { const K = Object.keys(S0); if (!K.includes('free') || K.indexOf('free') > K.indexOf('week')) S0.free = false; }
-       S0.vals0 ||= { ...S0.vals }; S0.vlog ||= []; S0.valsStart ||= { ...S0.vals0 }; S0.wait ||= 0; if (!S0.mult) { S0.mult = SS.MULT[S0.era]; for (const h of S0.hist) { let e = 0; while (e + 1 < S0.eraStart.length && S0.eraStart[e + 1] <= h[0] * 12) e++; h[1] = Math.round(h[1] * SS.MULT[e]); } S0.peak *= S0.mult; S0.born *= S0.mult; S0.died *= S0.mult; } if (o.load && !S0.ideas) { S0.ideas = {}; for (const t in S0.techs) for (const g of SS.IDEAS[t] || []) S0.ideas[g] = 1; } S0.ideas ||= {}; this.initEvents(); this.initFaith(); this.initHunt(!!o.load); this.initArmy(); this.initEcon(!!o.load); this.initRealm(!!o.load); this.initPolity(); this.initWater(); this.initBonds(); this.initCrisis(); this.initMinds();
+       S0.vals0 ||= { ...S0.vals }; S0.vlog ||= []; S0.valsStart ||= { ...S0.vals0 }; S0.wait ||= 0; if (!S0.mult) { S0.mult = SS.MULT[S0.era]; for (const h of S0.hist) { let e = 0; while (e + 1 < S0.eraStart.length && S0.eraStart[e + 1] <= h[0] * 12) e++; h[1] = Math.round(h[1] * SS.MULT[e]); } S0.peak *= S0.mult; S0.born *= S0.mult; S0.died *= S0.mult; } if (o.load && !S0.ideas) { S0.ideas = {}; for (const t in S0.techs) for (const g of SS.IDEAS[t] || []) S0.ideas[g] = 1; } S0.ideas ||= {}; this.initEvents(); this.initFaith(); this.initHunt(!!o.load); this.initArmy(); this.initEcon(!!o.load); this.initRealm(!!o.load); this.initPolity(); this.initWater(); this.initBonds(); this.initCrisis(); this.initMinds(); this.initSpirit(); this.initRift();
       if (!S0.boats) { const d = S0.blds.filter(b => b.t === 'dock').length; S0.boats = Array.from({ length: d }, () => ({ k: S0.era >= 6 ? 3 : S0.era >= 3 ? 1 : 0, m: S0.month })); if (S0.techs.pesca != null) S0.techs.canoa ??= S0.techs.pesca; if (S0.era > 3) S0.techs.vela ??= S0.month; }
       if (!o.guest) { world.bld.fill(0); world.soft.fill(0); }
       for (const b of this.S.blds) this.stamp(b, b.id);
@@ -184,7 +184,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     computeMods() {
       const S = this.S, M = {}; for (const k in SS.MOD_LABEL) M[k] = ABS[k] ? 0 : 1;
       const add = m => { for (const k in m) M[k] += m[k]; };
-      add(this.govBlend('mods')); add(PATHS[S.path].mods); if (this.planet) add(this.planet.mods(this)); add(this.faithMods()); add(this.armyMods()); add(this.econMods()); add(this.realmMods()); add(this.crisisMods()); add(this.folkMods()); for (const id in S.techs) if (TECHS[id]?.mods) add(TECHS[id].mods); for (const m of S.mods) add(m.mods);
+      add(this.govBlend('mods')); add(PATHS[S.path].mods); if (this.planet) add(this.planet.mods(this)); add(this.faithMods()); add(this.armyMods()); add(this.econMods()); add(this.realmMods()); add(this.crisisMods()); add(this.folkMods()); for (const id in S.techs) if (TECHS[id]?.mods) add(TECHS[id].mods); for (const m of S.mods) add(this.modNow(m));
       const e = this.ill; M.build -= .28 * e('corrup'); M.trade -= .3 * e('corrup') + .1 * e('crime'); M.know -= .22 * e('intol') + .32 * e('fanat'); M.defense -= .2 * e('corrup');
       const old = this.govAge(); if (old > 0) { M.stab -= old * 4; M.know -= old * .05; }
       for (const k in M) if (!ABS[k]) M[k] = Math.max(k === 'poll' ? .12 : .2, M[k]);
@@ -321,7 +321,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       for (const k in S.eff) if (--S.eff[k] <= 0) { delete S.eff[k]; if (k === 'drought') this.log('good', 'A chuva voltou.'); if (k === 'plague') this.log('good', 'A epidemia acabou.'); }
       this.computeMods(); if ((S.month + (S.tag || 1)) % 6 === 1 || (this.sites.lumber.length < 6 && S.month % 2)) this.surveySites();
       this.powerTick(); this.assignJobs(); this.produce(); this.construct(); this.researchTick(); this.calendarTick(); this.econTick(); this.armyTick(); this.govTick(); this.apprTick(); this.waterTick(); this.bondTick(); this.demography(); this.environment();
-      this.assignHomes(); this.stats(); this.illsTick(); this.wellbeing(); this.disasters(); this.mindsTick(); this.crisisTick(); this.politics();
+      this.assignHomes(); this.stats(); this.illsTick(); this.wellbeing(); this.disasters(); this.mindsTick(); this.crisisTick(); this.riftTick(); this.politics();
       if (S.month % 12 === 0) this.yearly();
       S.mult = Math.exp(Math.log(S.mult) + (Math.log(SS.MULT[S.era]) - Math.log(S.mult)) * .0065); S.peak = Math.max(S.peak, this.people()); S.rng = rng.s;
       this.emit('month');
@@ -502,7 +502,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     demography() {
       const S = this.S, rng = this.rng, v = S.vals, pop = S.people.length, house = this.housing(), fm = S.stock.food / Math.max(1, this.eat);
       const room = clamp((house * 1.12 - pop) / (house * .12 + 1), .06, 1), food = this.hunger > 0 ? .05 : clamp(.45 + fm * .2, 0, 1.1);
-      const br = .0112 * (.4 + v.birth / 83) * room * food * (.55 + S.happy / 130) * this.M.birth * (S.era >= 7 ? .8 : 1) * (pop > 420 ? .15 : pop > 340 ? .5 : 1) * (pop < 30 ? 1.25 : 1) * (pop < 70 && fm > 4 && this.hunger <= 0 ? 1 + (70 - pop) / 70 * .9 : 1); /* terra vazia e celeiro cheio: as famílias crescem */
+      const br = .0112 * (.4 + v.birth / 83) * room * food * (Math.max(pop < 45 && fm > 4 ? .86 : 0, .55 + S.happy / 130)) * this.M.birth * (S.era >= 7 ? .8 : 1) * (pop > 420 ? .15 : pop > 340 ? .5 : 1) * (pop < 30 ? 1.25 : 1) * (pop < 70 && fm > 4 && this.hunger <= 0 ? 1 + (70 - pop) / 70 * .9 : 1); /* terra vazia e celeiro cheio: as famílias crescem */
       const life = 36 + S.health * .52, born = [], dead = []; const plague = S.eff.plague ? .011 * (1.5 - S.health / 100) / (1 + (this.n.doctor || 0) / Math.max(1, pop) * 30) : 0;
       for (const p of S.people) {
         p.a++; const a = p.a / 12;
@@ -516,6 +516,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (born.length) this.emit('born', { p: born[0] });
       if (S.month % 12 === 6) {
         if (S.happy > 62 && house - pop > 3 && fm > 3 && rng.chance(.5 - .45 * this.ill('intol'))) { const n = rng.int(2, 3 + Math.floor(S.era / 2)); for (let i = 0; i < n; i++) this.addPerson(rng.range(16, 35)); this.log('info', `${this.P(n)} viajantes gostaram do lugar e ficaram.`); }
+        else if (pop > 2 && pop < 18 && fm > 2 && S.era && rng.chance(.5)) { const n = rng.int(2, 4); for (let i = 0; i < n; i++) this.addPerson(rng.range(16, 34)); this.log('info', `Parentes que tinham partido voltam para casa: ${this.P(n)}.`); }
         else if (S.happy < 30 && pop > 26) { const n = Math.ceil(pop * .05); this.lose(n, false); this.log('bad', `${this.P(n)} pessoas foram embora em busca de uma vida melhor.`); }
       }
     }
@@ -616,12 +617,12 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const leak = .012 * this.ill('crime') + .016 * this.ill('corrup'); if (leak) for (const r in S.stock) S.stock[r] *= 1 - leak; this.leak = leak; this.whyIll = W; S.loss *= .985;
     }
     wellbeing() {
-      const { S, st, M } = this, v = S.vals, c = st.cov, crowd = Math.max(0, st.pop / st.house - 1), H = [], K = [], Q = [], starve = this.hunger;
+      const { S, st, M } = this, v = S.vals, c = st.cov, crowd = Math.max(0, st.pop / st.house - 1), just = clamp(.42 + v.coop / 86, .5, 1.12), hard = clamp(1.28 - v.milit / 150, .62, 1.05), H = [], K = [], Q = [], starve = this.hunger;
       const h = (n, x) => H.push([n, x]), k = (n, x) => K.push([n, x]), q = (n, x) => Q.push([n, x]);
       h('Base', 46); if (S.era) h('Expectativas da época', -S.era * 2.7); h('Governo e saberes', M.happy); h('Comida', starve > 0 ? -30 * starve - 8 : st.foodMonths > 3 ? 7 : st.foodMonths > 1 ? 2 : -5); h('Moradia', crowd ? -crowd * 45 : 4);
       h('Cultura e praças', c.temple * 4 * (.4 + v.faith / 80) + c.park * 6 + c.market * 4 + c.monument * 4); h('Poluição', -st.poll * .4); h('Ritmo de trabalho', -(v.work - 50) * .17); h('Liberdade', (v.liberty - 50) * .07); h('Afinidade com o governo', st.fit * 11);
-      h('Acontecimentos', this.moodSum('happy')); if (S.era >= 6) h('Energia', this.energy.ratio < .95 ? -(1 - this.energy.ratio) * 14 : 2); h('Saúde', (S.health - 55) * .1); const I = this.ill; h('Criminalidade', -15 * I('crime')); h('Desigualdade', -13 * I('inequal')); h('Intolerância', -7 * I('intol')); h('Corrupção', -6 * I('corrup'));
-      k('Base', 48); if (S.era) k('Vida mais complexa', -S.era * 1.9); k('Governo e saberes', M.stab); k('Alegria do povo', (S.happy - 50) * .5); k('Cooperação', (v.coop - 50) * .12); k('Fé comum', c.temple * 7 * (.3 + v.faith / 75)); k('Guardas', c.guard * 5); k('Afinidade com o governo', st.fit * 13); k('Espírito livre', -(v.liberty - 50) * .08); k('Tamanho da sociedade', -st.pop / 38); k('Acontecimentos', this.moodSum('stab')); if (c.monument) k('Monumentos', c.monument * 4); if (S.era >= 7) k('Aprovação do governo', (S.appr.v - 52) * .18); k('Corrupção', -14 * I('corrup')); k('Criminalidade', -9 * I('crime')); k('Desigualdade', -11 * I('inequal')); k('Fanatismo', -9 * I('fanat'));
+      h('Acontecimentos', this.moodSum('happy')); if (S.era >= 6) h('Energia', this.energy.ratio < .95 ? -(1 - this.energy.ratio) * 14 : 2); h('Saúde', (S.health - 55) * .1); const I = this.ill; h('Criminalidade', -15 * I('crime') * hard); h('Desigualdade', -13 * I('inequal') * just); /* cada povo sente a vida conforme o que valoriza */ if (v.milit > 52) h('Honra das armas', (v.milit - 52) / 48 * (6 + c.guard * 5 + (S.month - S.army.fought < 120 && S.army.won > S.army.lost ? 5 : 0))); if (v.work > 55) h('Gosto pelo ofício', (v.work - 55) / 45 * (5 + c.market * 6 * (1.3 - v.coop / 100))); h('Intolerância', -7 * I('intol')); h('Corrupção', -6 * I('corrup'));
+      k('Base', 48); if (S.era) k('Vida mais complexa', -S.era * 1.9); k('Governo e saberes', M.stab); k('Alegria do povo', (S.happy - 50) * .5); k('Cooperação', (v.coop - 50) * .12); k('Fé comum', c.temple * 7 * (.3 + v.faith / 75)); k('Guardas', c.guard * 5); k('Afinidade com o governo', st.fit * 13); k('Espírito livre', -(v.liberty - 50) * .08); k('Tamanho da sociedade', -st.pop / 38); k('Acontecimentos', this.moodSum('stab')); if (c.monument) k('Monumentos', c.monument * 4); if (S.era >= 7) k('Aprovação do governo', (S.appr.v - 52) * .18); k('Corrupção', -14 * I('corrup')); k('Criminalidade', -9 * I('crime') * hard); k('Desigualdade', -11 * I('inequal') * just); if (v.milit > 52) k('Disciplina', (v.milit - 52) / 48 * 7); if (v.work > 55) k('Contratos e palavra dada', (v.work - 55) / 45 * (3 + c.market * 4)); k('Fanatismo', -9 * I('fanat'));
       q('Base', 50); if (S.era) q('Doenças da época', -S.era * 3.4); q('Saberes e governo', M.health); q('Alimentação', starve > 0 ? -32 * starve - 6 : 5); q('Poluição', -st.poll * .6); q('Hospitais', c.hospital * 13); q('Densidade', -Math.min(16, st.pop / 22) - crowd * 18); q('Ritmo de trabalho', -(v.work - 50) * .11); if (S.climate > .5) q('Clima alterado', -(S.climate - .5) * 8); q('Vícios', -13 * I('vice')); q('Violência', -5 * I('crime'));
       const sum = a => { const t = a.reduce((s, x) => s + x[1], 0); return clamp(t > 68 ? 68 + (t - 68) * .5 : t, 0, 100); };
       S.happy += (sum(H) - S.happy) * .1; S.stab += (sum(K) - S.stab) * .09; S.health += (sum(Q) - S.health) * .08;
@@ -769,7 +770,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     // O jogador pode propor uma reforma fora das viradas de era
     reformWait() { return Math.max(0, Math.ceil((132 - (this.S.month - this.S.lastReform)) / 12)); }
     reform() { const S = this.S; if (S.watch || S.pending || S.over || S.gov === 'bando' || this.reformWait()) return false; S.lastReform = S.month; this.mood('stab', -7, 3); this.ask({ type: 'gov', era: S.era, reform: true }); return true; }
-    ask(p) { if (p.type === 'gov') p.ids ||= this.currents(); if (p.type === 'alien') this.emit('fx', { id: 'ovni', x: this.S.cx, y: this.S.cy, good: true }); this.S.pending = p; if (this.S.auto) { const v = this.decision(); this.choose(this.rng.weighted(v.opts, o => o.lean).i); return; } this.emit('decision'); }
+    ask(p) { if (p.type === 'gov') p.ids ||= this.currents(); if (p.type === 'alien') this.emit('fx', { id: 'ovni', x: this.S.cx, y: this.S.cy, good: true }); this.S.pending = p; if (this.S.auto) { const v = this.decision(); this.choose(this.pick(v.opts).i); return; } this.emit('decision'); }
     // Uma opção pede recursos em estoque e um povo que aceite a ideia
     optLack(q) {
       const c = {}; for (const r in MNAME) if (q.eff[r] < 0) c[r] = -q.eff[r]; const o = this.short(c), v = this.S.vals;
