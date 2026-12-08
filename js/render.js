@@ -106,6 +106,12 @@ var SS = globalThis.SS || (globalThis.SS = {});
     }
     shadow() { return Sprites.shadow ||= (() => { const c = document.createElement('canvas'); c.width = 20; c.height = 8; const x = c.getContext('2d'); x.fillStyle = 'rgba(40,24,56,.25)'; x.fillRect(4, 1, 12, 6); x.fillRect(2, 2, 16, 4); return c; })(); }
     ccx(cx) { const n = this.w.W / CT; return this.w.wrap ? ((cx % n) + n) % n : cx; }
+    // Pinta aos poucos os blocos visíveis da próxima estação e só então troca todos juntos
+    seaReady(want, ox, oy, vw, vh) {
+      const now = this.seaNow, key = this.w; if (now == null || now === want || now === SUMMER || this.seaW !== key) { this.seaW = key; this.seaT = 0; return want; } this.seaT ||= this.t; if (this.t - this.seaT > 3) { this.seaT = 0; return want; }
+      let left = 2, ok = true; for (let cy = Math.max(0, Math.floor(oy / CP)); cy <= (oy + vh) / CP && cy * CT < this.w.H; cy++) for (let cx = Math.floor(ox / CP); cx <= (ox + vw) / CP; cx++) { if (!this.w.wrap && (cx < 0 || cx * CT >= this.w.W)) continue; if (this.chunks.has(this.ccx(cx) + 8 + (cy + 8) * 64 + want * 4096)) continue; if (left-- > 0) { const b = this.budget; this.budget = 1; this.chunk(cx, cy, want); this.budget = b - 1; } else ok = false; }
+      if (ok) { this.seaT = 0; return want; } return now;
+    }
     chunk(cx, cy, s) {
       cx = this.ccx(cx);
       const k = cx + 8 + (cy + 8) * 64 + s * 4096; let c = this.chunks.get(k);
@@ -299,7 +305,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     event(type, d) {
       if (type === 'quiet') { const r = this.shake, red = this.reduced; this.reduced = true; this.event('fx', d); this.reduced = red; this.shake = r; return; }
       if (type === 'fx') {
-        const X = d.x * TS + 8, Y = d.y * TS + 8, q = s => { if (!this.reduced) this.shake = Math.max(this.shake, s); }, add = (t, l, o) => this.fx.push({ type: t, t: 0, l, x: X, y: Y, r: d.r, ...o });
+        const X = d.x * TS + 8, Y = d.y * TS + 8, fast = this.spd > 6, q = s => { if (!this.reduced && !fast) this.shake = Math.max(this.shake, s); }, add = (t, l, o) => this.fx.push({ type: t, t: 0, l: t === 'flood' && fast ? l * .5 : l, x: X, y: Y, r: d.r, ...o });
         if (d.id === 'ovni') { add('ufo', 9); return; }
         if (d.good) { this.burst(X, Y, 40, ['#ffe890', '#fff', '#a0f0a0'], 60, { g: -20 }); if (d.id === 'chuva') this.rain = 9; return; }
         switch (d.id) {
@@ -327,7 +333,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       this.t0 = performance.now();
       const { w, cam, sim } = this; if (!w) return; dt = Math.min(.1, dt); this.t += dt; const S = sim?.S, t = this.t;
       if (this.goto) { const k = 1 - Math.pow(.003, dt), gx = this.near(this.goto.x); cam.x += (gx - cam.x) * k; cam.y += (this.goto.y - cam.y) * k; if (Math.hypot(gx - cam.x, this.goto.y - cam.y) < 1.5) this.goto = null; this.clampCam(); }
-      if (speed) this.hour = (this.hour + dt * .16) % 24; if (w.allDirty || w.dirty.size) this.farStale = true; this.flushDirty(); this.budget = 3;
+      this.spd = speed; if (speed) this.hour = (this.hour + dt * .16) % 24; if (w.allDirty || w.dirty.size) this.farStale = true; this.flushDirty(); this.budget = 3;
       let views = []; if (sim) { const seen = new Set(), rx = this.cv.width / cam.z / 2 + 52 * TS, ry = this.cv.height / cam.z / 2 + 52 * TS, far = this.orbit || cam.z < 1; views = far ? [] : this.sims.filter(s => Math.abs(this.near(s.S.cx * TS) - cam.x) < rx && Math.abs(s.S.cy * TS - cam.y) < ry); this.crowd = Math.max(26, Math.round((cam.z >= 3 ? 110 : cam.z >= 2 ? 150 : 170) / Math.max(1, views.length))); for (const s of views) this.as(s, () => { this.boats = s.vb ||= []; this.updateActors(dt, speed, seen); if (speed) this.updateBoats(dt); }); if (!far) this.cleanActors(seen, views); } this.updateAnimals(dt, sim && !speed);
       if (this.orbit) { for (const f of this.fx) f.t += dt; this.fx = this.fx.filter(f => f.t < f.l); this.parts = []; return this.frameOrbit(dt, speed || !sim); }
       this.localHour(); if (cam.z < .5) return this.frameFar(ui);
@@ -336,7 +342,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const ox = Math.floor(cxp), oy = Math.floor(cyp); this.ox = ox; this.oy = oy; b.fillStyle = w.form === 'regional' ? '#24508c' : '#0e0a26'; b.fillRect(0, 0, vw, vh);
       // Em velocidades altas as estações piscariam, então o cenário fica no verão.
       // Em velocidades altas, de perto, as estações seguem um ritmo próprio e mais lento; de longe, ficam no verão.
-      const sea = this.seaNow = !sim || (pre && speed > 6) ? SUMMER : S.eff.winter ? 7 : speed > 6 ? Math.floor(t / 4.5) % 8 : pre ? sim.phase | 1 : sim.phase, gov = S ? S.gov : 'bando', img = (c, x, y) => b.drawImage(c, Math.round(this.near(x)) - ox, Math.round(y) - oy);
+      const want = !sim || (pre && speed > 6) ? SUMMER : S.eff.winter && speed <= 6 ? 7 : speed > 6 ? Math.floor(t / 4.5) % 8 : pre ? sim.phase | 1 : sim.phase, sea = this.seaNow = pre ? want : this.seaReady(want, ox, oy, vw, vh), gov = S ? S.gov : 'bando', img = (c, x, y) => b.drawImage(c, Math.round(this.near(x)) - ox, Math.round(y) - oy);
       // Planeta esférico: mostra uma volta inteira, centrada na câmera
       const L = w.W * TS, wl = w.wrap ? Math.round(cam.x - L / 2) : -1e9, wr = w.wrap ? wl + L : 1e9; if (w.wrap) { b.save(); b.beginPath(); b.rect(wl - ox, 0, L, vh); b.clip(); }
       for (let cy = Math.max(-8, Math.floor(oy / CP)); cy <= Math.min(20, (oy + vh) / CP | 0); cy++) for (let cx = Math.max(-8, Math.floor(Math.max(ox, wl) / CP)); cx <= Math.min(40, Math.floor(Math.min(ox + vw, wr) / CP)); cx++) { const map = cy >= 0 && cy * CT < w.H && (w.wrap || (cx >= 0 && cx * CT < w.W)), c = (pre && map && this.scene(cx, cy, sea)) || (pre && map && performance.now() - this.t0 > 11 ? null : this.chunk(cx, cy, sea)); if (c) b.drawImage(c, cx * CP - ox, cy * CP - oy); else if (map) { this.farTexture(); b.drawImage(this.farCv, this.ccx(cx) * CT * 4, cy * CT * 4, CT * 4, CT * 4, cx * CP - ox, cy * CP - oy, CP, CP); } }
@@ -346,7 +352,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const tx0 = Math.max(w.wrap ? Math.ceil(wl / TS) : 0, (ox >> 4) - 1), tx1 = Math.min(w.wrap ? Math.ceil(wl / TS) + w.W - 1 : w.W - 1, (ox + vw >> 4) + 1), wx = x => w.wrap ? ((x % w.W) + w.W) % w.W : x, ty0 = Math.max(0, (oy >> 4) - 1), ty1 = Math.min(w.H - 1, (oy + vh >> 4) + 5);
       // Brilhos na água
       b.fillStyle = 'rgba(220,246,255,.75)'; if (!mini) for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) { const i = y * w.W + wx(x); if (w.terr[i] > T.SHALLOW) continue; const h = hash2(x, y, 9), ph = (t * .35 + h * 7) % 3; if (h < .34 && ph < 1) { const l = ph < .5 ? ph * 10 : (1 - ph) * 10; b.fillRect(x * TS + (h * 40 | 0) - l / 2 - ox | 0, y * TS + 5 + (h * 20 | 0) - oy, l | 0, 1); } }
-      this.drawPolit(b, ox, oy, 1);
+      this.drawPolit(b, ox, oy, 1); this.drawFloods(b, ox, oy, pre);
       for (const sm of views) for (const bt of sm.vb || []) this.as(sm, () => img(this.flipIf(Sprites.boat(this.hull(bt), GOVS[sm.S.gov].color), !bt.right), bt.x - 14, bt.y - 24 + Math.sin(t * 2 + bt.hx)));
       // Camada do chão: plantações e jardins
       const rows = new Map(), put = (y, f) => { let a = rows.get(y); if (!a) rows.set(y, a = []); a.push(f); };
@@ -418,6 +424,13 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (a.act && !mv && a.act !== 'chat' && Math.random() < .02) this.part(a.x + 4, a.y - 5, { vx: 10 * Math.random(), vy: -16, g: 60, l: .6, c: { lumber: '#d8a468', mason: '#c0bccc', miner: '#f0a048', farm: '#8a5a3c', build: '#f8d870', forager: '#e84c5c', hunter: '#c8502c' }[a.act] || '#fff', s: 2 });
       if (S.eff.plague && (p.id * 13 % 10) < 4 && Math.random() < .015) this.part(a.x, a.y - 14, { vy: -7, l: 1.4, c: '#94c848', s: 2 });
     }
+    // Água no chão, por baixo das casas. De longe, onde o cenário já vem pronto, contorna o que está de pé.
+    drawFloods(b, ox, oy, pre) {
+      const w = this.w, up = (x, y) => { for (let k = 0; k < 3; k++) if (w.inb(x, y + k)) { const i = w.i(x, y + k); if ((w.bld[i] && !w.soft[i]) || (k < 2 && w.tree[i] > 1)) return true; } return false; };
+      for (const f of this.fx) { if (f.type !== 'flood') continue; const q = Math.sin(Math.PI * Math.min(1, f.t / f.l)), R = q * 3.3, al = Math.min(1, q * 1.6); for (const [x, y, cs] of f.wet ||= this.floodCells(f)) { const X = Math.round(this.near(x * TS)) - ox, Y = y * TS - oy; if (X < -TS || Y < -TS || X > this.buf.width || Y > this.buf.height || (pre && up(x, y))) continue; for (let k = 0; k < 16; k++) { const d = R - cs[k]; if (d <= 0) continue; b.fillStyle = d < .22 ? `rgba(214,240,250,${al * .7})` : d < .9 ? `rgba(104,180,220,${al * .62})` : `rgba(70,142,200,${al * .72})`; b.fillRect(X + (k & 3) * 4, Y + (k >> 2) * 4, 4, 4); } } }
+    }
+    // Distância até a água em cada quarto de tile, com um pouco de ruído, para a margem não sair quadrada
+    floodCells(f) { const w = this.w, L = this.floodTiles(f), M = new Map(L.map(q => [w.i(q[0], q[1]), q[2]])), at = (x, y) => { if (!w.inb(x, y)) return 3.6; const i = w.i(x, y); return M.get(i) ?? (w.terr[i] <= T.SHALLOW ? .3 : 3.6); }; return L.map(([x, y]) => { const cs = []; for (let k = 0; k < 16; k++) { const u = ((k & 3) + .5) / 4 - .5, v = ((k >> 2) + .5) / 4 - .5, sx = Math.sign(u), sy = Math.sign(v), p = Math.abs(u), q = Math.abs(v); cs.push((at(x, y) * (1 - p) + at(x + sx, y) * p) * (1 - q) + (at(x, y + sy) * (1 - p) + at(x + sx, y + sy) * p) * q + (hash2(x * 4 + (k & 3), y * 4 + (k >> 2), 5) - .5) * .5); } return [x, y, cs]; }); }
     // Só a terra junto do trecho que transbordou, com a distância até a água. Calculada uma vez por enchente.
     floodTiles(f) { const w = this.w, cx = Math.floor(f.x / TS), cy = Math.floor(f.y / TS), R = Math.ceil((f.r || 11) + 3), o = [], A = w.reachWater(cx, cy, f.r || 11, f.sea); for (let y = Math.max(0, cy - R); y <= Math.min(w.H - 1, cy + R); y++) for (let x = cx - R; x <= cx + R; x++) { if (!w.inb(x, y)) continue; const q = w.i(x, y); if (w.terr[q] <= T.SHALLOW || w.terr[q] >= T.HILL) continue; let d = 9; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (w.inb(x + i, y + j)) { const k = w.i(x + i, y + j); if (A.has(k)) d = Math.min(d, Math.hypot(i, j)); } if (d < 3.3) o.push([q % w.W, y, d]); } return o; }
     drawFx(dt, b, img, ox, oy) {
@@ -428,7 +441,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
         else if (f.type === 'ufo') { const e = k < .25 ? (1 - k / .25) ** 2 : k > .85 ? ((k - .85) / .15) ** 2 : 0, y = Y - 74 - e * 420 + Math.sin(this.t * 2) * 4; if (!e) { b.fillStyle = 'rgba(190,255,240,.2)'; for (let j = 0; j < 72; j += 2) b.fillRect(X + 8 - 8 - j * .35 | 0, y + 26 + j | 0, 16 + j * .7, 2); } b.drawImage(Sprites.ufo(), X + 8 - 32, y | 0); if (!e && Math.random() < .5) this.part(f.x + 8 + (Math.random() - .5) * 50, f.y, { vy: -26, l: 1.6, c: ['#c0fff0', '#fff8a0'][Math.random() * 2 | 0], s: 2 }); }
         else if (f.type === 'flash') { b.fillStyle = `rgba(255,250,220,${(1 - k) * (this.reduced ? .25 : .7)})`; b.fillRect(0, 0, this.buf.width, this.buf.height); }
         else if (f.type === 'tornado') { const d = (k - .5) * 24 * TS, x = X + Math.cos(f.r) * d, y = Y + Math.sin(f.r) * d; for (let j = 0; j < 44; j++) { const s = 4 + j * .55, wob = Math.sin(this.t * 9 + j * .35) * (3 + j * .08); b.fillStyle = j % 4 < 2 ? 'rgba(150,146,170,.75)' : 'rgba(196,194,212,.75)'; b.fillRect(x - s + wob | 0, y - j * 1.6 | 0, s * 2, 2); } if (Math.random() < .5) this.burst(x + ox, y + oy, 3, ['#8a6448', '#6cb04c', '#d0b080'], 70); }
-        else if (f.type === 'flood') { const a = Math.sin(Math.PI * Math.min(1, k)) * .62, R0 = Math.sin(Math.PI * k) * 3.2; b.fillStyle = `rgba(76,156,212,${a})`; for (const [x, y, d] of f.wet ||= this.floodTiles(f)) if (d < R0) { const X = this.near(x * TS) - ox, Y = y * TS - oy; if (X > -TS && Y > -TS && X < this.buf.width && Y < this.buf.height) b.fillRect(X, Y, TS, TS); } }
+        else if (f.type === 'flood') { /* desenhada no chão, em drawFloods */ }
         else if (f.type === 'volcano') { if (Math.random() < .8) for (let j = 0; j < 4; j++) this.part(f.x, f.y - 8, { vx: (Math.random() - .5) * 80, vy: -70 - Math.random() * 60, g: 110, l: 1.6, c: ['#f8d050', '#f07028', '#d03820'][j % 3], s: 3 }); if (Math.random() < .4) this.part(f.x, f.y - 14, { vy: -26, vx: 8, l: 4, c: '#54485c', s: 6, type: 'smoke' }); }
         else if (f.type === 'liftoff') { const h = Math.pow(Math.max(0, f.t - 2), 2.2) * 5, r = Sprites.rocket(1, GOVS[this.sim.S.gov].color); b.drawImage(r, X - 14, Y - 84 - h | 0); if (f.t < 11) for (let j = 0; j < 5; j++) this.part(f.x + (Math.random() - .5) * 8, f.y - 14 - h, { vx: (Math.random() - .5) * (f.t < 3 ? 90 : 20), vy: 30 + Math.random() * 30, l: 1.5 + Math.random() * 2, c: j < 2 ? '#f8c850' : j < 3 ? '#f08830' : '#e8e4ec', s: 3 + j, type: j > 2 ? 'smoke' : 0 }); }
       }
@@ -452,8 +465,8 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const pt = this.look, FL = { vapor: 'airship', diesel: 'airship', relogio: 'balloon', solar: 'balloon', atomo: 'jet', cyber: 'hover', arcano: 'crystal' }[pt];
       if (FL) { const n = pt === 'cyber' ? 12 : pt === 'arcano' ? 8 : 7, MH = this.w.H * TS, c = pt === 'diesel' ? '#6c7068' : pt === 'arcano' ? '#a060e8' : GOVS[S.gov].color; for (let k = 0; k < n; k++) { const v = { hover: 60, jet: 46, airship: 13, balloon: 8, crystal: 4 }[FL] * (.7 + hash2(k, 1, 5) * .6), cx0 = this.near(S.cx * TS), X = cx0 - 620 + ((hash2(k, 2, 5) * 1240 + t * v) % 1240) - ox, Y = S.cy * TS - 300 + hash2(k, 3, 5) * 560 + Math.sin(t * .8 + k * 2) * 5 - oy; if (X < -70 || Y < -60 || X > vw + 10 || Y > vh + 10 || oy > MH) continue; b.fillStyle = 'rgba(30,20,60,.16)'; if (FL !== 'hover') b.fillRect(X + 18 | 0, Y + 74 | 0, 30, 6); b.drawImage(Sprites.flyer(FL, FL === 'hover' ? ['#584c9c', '#8c3c84', '#2c5c8c'][k % 3] : c), X | 0, Y | 0); } }
       if (pt === 'apoc') { b.fillStyle = 'rgba(196,130,70,.13)'; b.fillRect(0, 0, vw, vh); } else if (pt === 'vapor') { b.fillStyle = 'rgba(200,140,70,.06)'; b.fillRect(0, 0, vw, vh); } else if (pt === 'bio') { b.fillStyle = '#d0ff70'; for (let k = 0; k < 40; k++) b.fillRect(((hash2(k, 31) * vw + Math.sin(t * .4 + k) * 22 - ox) % vw + vw) % vw | 0, ((hash2(k, 32) * vh - t * 7 - oy) % vh + vh) % vh | 0, 1 + k % 2, 1 + k % 2); }
-      const tint = c => { b.fillStyle = c; b.fillRect(0, 0, vw, vh); }; if (e.drought) tint('rgba(240,170,70,.13)'); if (e.heat) tint('rgba(255,110,40,.10)'); if (e.plague) tint('rgba(130,170,60,.10)'); this.drawWeather(dt, b, vw, vh, ox, oy, speed, sea, e, tint, pt);
-      const sm = S ? (e.smog ? .34 : clamp((this.sim.st.poll - 10) * .009, 0, .2)) : 0; if (sm > .01) { tint(`rgba(140,124,96,${sm * .6})`); b.fillStyle = `rgba(150,134,108,${sm * .5})`; for (let k = 0; k < 12; k++) { const X = ((hash2(k, 8) * (vw + 300) + t * 6 - ox) % (vw + 300) + vw + 300) % (vw + 300) - 150; b.fillRect(X | 0, (hash2(k, 9) * vh) | 0, 170 + hash2(k, 4) * 120, 14 + hash2(k, 3) * 20); } }
+      const tint = c => { b.fillStyle = c; b.fillRect(0, 0, vw, vh); }; const K = this.sky ||= { drought: 0, heat: 0, plague: 0, smog: 0 }, fast = speed > 6; for (const k in K) { const to = e[k] ? (fast ? .6 : 1) : 0; K[k] += clamp(to - K[k], -dt * (fast ? .25 : .7), dt * (fast ? .25 : .7)); } if (K.drought > .02) tint(`rgba(240,170,70,${.13 * K.drought})`); if (K.heat > .02) tint(`rgba(255,110,40,${.1 * K.heat})`); if (K.plague > .02) tint(`rgba(130,170,60,${.1 * K.plague})`); this.drawWeather(dt, b, vw, vh, ox, oy, speed, sea, fast ? {} : e, tint, pt); /* a 8× ou mais, inverno rigoroso e chuva ácida duram um piscar e só fariam a tela piscar */
+      const sm = S ? Math.max(.34 * K.smog, clamp((this.sim.st.poll - 10) * .009, 0, .2)) : 0; if (sm > .01) { tint(`rgba(140,124,96,${sm * .6})`); b.fillStyle = `rgba(150,134,108,${sm * .5})`; for (let k = 0; k < 12; k++) { const X = ((hash2(k, 8) * (vw + 300) + t * 6 - ox) % (vw + 300) + vw + 300) % (vw + 300) - 150; b.fillRect(X | 0, (hash2(k, 9) * vh) | 0, 170 + hash2(k, 4) * 120, 14 + hash2(k, 3) * 20); } }
     }
     // O tempo do lugar que a câmera olha: chuva, neve, poeira, folhas e pétalas, conforme a região e a estação
     drawWeather(dt, b, vw, vh, ox, oy, speed, sea, e, tint, pt) {
