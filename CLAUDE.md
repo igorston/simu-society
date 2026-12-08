@@ -27,13 +27,16 @@ Só faça commit e push com todos os testes passando. Encadeie com `&&`: um envi
 
 - Scripts clássicos no namespace global `SS`. A ordem de carga está no `index.html`, e a lista de arquivos no topo de `tests/sim.test.js` deve acompanhá-la (só os que não dependem do navegador).
 - `World` guarda as camadas do mapa; `Sim` é um povo, com todo o estado serializável em `S`; `Planet` reúne vários `Sim` no mesmo `World`. `planet.host` é o povo do jogador e marca o relógio.
-- `events.js`, `faith.js`, `hunt.js`, `army.js`, `economy.js`, `realm.js`, `water.js`, `bonds.js`, `crisis.js`, `minds.js`, `lore.js`, `rift.js`, `spirit.js`, `polity.js` e `watch.js` estendem `Sim.prototype` e `Planet.prototype`. Vários embrulham o mesmo método (`applyEff`, `eventsTick`, `peace`, `drop`), então a ordem de carga importa.
+- `events.js`, `faith.js`, `hunt.js`, `army.js`, `economy.js`, `realm.js`, `water.js`, `bonds.js`, `crisis.js`, `minds.js`, `lore.js`, `rift.js`, `ascent.js`, `doom.js`, `league.js`, `spirit.js`, `polity.js` e `watch.js` estendem `Sim.prototype` e `Planet.prototype`. Vários embrulham o mesmo método (`applyEff`, `eventsTick`, `peace`, `drop`), então a ordem de carga importa.
 - A simulação não conhece a tela: emite eventos (`log`, `fx`, `quiet`, `dip`, `decision`, `econ`, `host`...) que `main.js` e `render.js` escutam.
 - Decisões passam por `ask()` → `decision()` → `choose(i)`. `decision()` pode ser chamada várias vezes para a mesma pergunta: sorteios devem ser guardados em `S.pending`.
 - `polity.js` embrulha `decision`, `choose` e `applyEff`: calcula `odds`, sorteia o resultado e troca o efeito por `failEff` quando falha. Por isso carrega depois de todos os arquivos que criam dilemas ou tratam efeitos. Falhar significa não implementar: só os custos valem. Nos testes, `sim.luck = 1` ou `0` força o resultado, e escolhas manuais dão certo por padrão.
 - `spirit.js` ajusta os ganhos às aptidões do povo (`yields`, `tuned`) e sorteia o valor final. Heranças de decisões entram em `S.mods` com `dyn: 1` e são recalculadas em `computeMods`. Os cartões nunca mostram números: só o que se ganha e o que se perde.
 - Povos do computador escolhem com `pick(opts)`, que pesa apoio, ousadia (`S.bold`) e ambição (`S.amb`).
 - Povos menores ficam em `planet.tribes`. Não são `Sim`: são objetos leves, com tags a partir de `SS.TRIBE_TAG` (200). `w.own` pode apontar para eles, então `byTag` pode não achar ninguém: use também `tribeAt`.
+- O que é do mundo inteiro mora em `planet.fate` (fim do mundo em curso, guerra mundial, uniões, obra global, o que já aconteceu) e usa `planet.rng`. Perguntas dessas entram em `S.fateAsk` por `askAll` e se registram em `SS.FATE[k] = { name, ok, ask, act }`. Notícia que todos ouvem sai por `cry`.
+- Perdas de fim do mundo usam `cull`, que nunca deixa menos de 12 unidades. `unleash` convoca eventos e só funciona no Sandbox.
+- Sociedades se abrem por feitos (`DEEDS`) e evoluem por saltos (`STAGES`, `TOP`). Nenhum requisito olha valor ou mazela. O que precisa ser sustentado por anos conta em `S.deed`, e os efeitos de regra são perguntados com `boon(k)`.
 - Novos tipos de pergunta se registram em `SS.ASK[tipo] = { decide, choose }`. Opção com `sure: 1` não tem sorteio.
 - Tags de povo e ids de prédios e pessoas nunca se repetem. Para criar um povo durante a partida, use `planet.found(origem, opções)`.
 - Cada construção guarda a própria época (`lv`), estilo (`sty`), bandeira (`gv`), nome (`nm`) e reforma (`up`). Nunca mude a cidade inteira de uma vez. `w.road` guarda o piso de cada trecho (estilo + 1), e `w.wall`, o tipo de muro.
@@ -57,9 +60,22 @@ Só faça commit e push com todos os testes passando. Encadeie com `&&`: um envi
 | Aptidões e ambições | `APT`, `AMBITIONS` em `js/spirit.js` |
 | Preço e sorte do saber, povos menores | `js/lore.js` |
 | Motivos e respostas da cisão | `js/rift.js` |
+| Requisitos e saltos das sociedades | `DEEDS`, `STAGES`, `TOP` em `js/ascent.js` |
+| Fins do mundo e estranhezas | `DOOMS`, `EGGS` em `js/doom.js` |
+| Obras globais, níveis de união | `WONDERS`, `LV` em `js/league.js` |
 | O que alivia o peso do território | `ease4` em `js/realm.js` |
 
 Uma construção nova pede: entrada em `BLD`, descoberta com `unlock`, desejo em `chooseGoal`, material em `matOf`, sprite em `TYPE` (`sprites.js`) e, se for o caso, regra em `findSpot`. Um efeito novo de decisão (`eff`) pede tratamento em `applyEff` e etiqueta em `effChips` (`ui.js`). Um dilema novo deve ter ganho e custo em cada opção; o que faltar é completado em `polity.js`.
+
+## Interface e acessibilidade
+
+- O arranjo vem de classes no `<html>`, postas por `js/screen.js`: `compact` (celular ou janela estreita), `low` (celular deitado), `tiny`, `mid`, `slim`, `tight`, `touch` e `still` (menos movimento). Não use `@media` de largura: a conta já desconta a escala da interface.
+- Medidas de interface em `rem`, nunca em `px`. A fonte da raiz cresce em monitores grandes e com a preferência "Tamanho da interface".
+- `--top` e `--tw` dizem quanto o topo e a barra de painéis ocupam. Use-os para posicionar, em vez de números fixos.
+- No arranjo compacto, a barra tem cinco botões (`NAV` em `main.js`) e o resto fica em "Mais". Um painel novo entra lá sozinho, por estar em `PNAME`.
+- Conteúdo que se redesenha usa `swap()`, que preserva o foco do teclado. Controle novo precisa de um `data-*` que o identifique, e `details`, de `data-k`.
+- Todo botão tem nome que faz sentido sozinho (`aria-label` se só houver ícone ou número), alvo de toque de 44 px na classe `touch` e contraste de 4,5:1. Cor nunca é o único sinal.
+- O que o clique no mapa faz, Enter com o mapa em foco também faz (`center()`).
 
 ## Cuidados
 

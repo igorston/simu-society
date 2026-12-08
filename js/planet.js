@@ -10,7 +10,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   class Planet {
     constructor(host, data) {
       this.host = host; this.w = host.w; this.sims = [host]; this.rel = data?.rel || {}; this.gone = data?.gone || []; this.camps = data?.camps || []; this.graves = data?.graves || []; this.tribes = data?.tribes || null; host.planet = this; host.S.tag ??= 1; host.S.color ??= COLORS[0]; host.S.dip ||= []; this.rng = new Rng(data?.rng ?? SS.hashStr(host.S.name + host.S.cx) ^ host.rng.s);
-      for (const S of data?.others || []) this.join(new Sim(this.w, { load: S, guest: true })); this.territory(); if (data && !this.tribes) this.seedTribes(); /* mundos de antes dos povos menores ganham os seus */ this.tribes ||= [];
+      this.initFate(data?.fate); for (const S of data?.others || []) this.join(new Sim(this.w, { load: S, guest: true })); this.territory(); if (data && !this.tribes) this.seedTribes(); /* mundos de antes dos povos menores ganham os seus */ this.tribes ||= [];
     }
     // O que acontece com os outros aparece no mapa, mas não vira aviso
     join(g) { g.S.watch = this.host.S.watch; g.on((t, d) => { if (g === this.host) return; if (t === 'fx' && !d.good) this.host.emit('quiet', { ...d, src: g.S.tag }); else if (t === 'era' && this.sees(g)) this.host.log('info', `${g.S.name} entra na ${g.eraName()}.`, g.S.cx, g.S.cy, 1); else if (t === 'launch' && this.sees(g)) this.news('era', `${g.S.name} parte para as estrelas.`, g, null, true); }); g.planet = this; g.fire = this.host.fire; g.S.auto = true; g.S.free = false; this.sims.push(g); }

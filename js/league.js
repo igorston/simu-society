@@ -1,0 +1,107 @@
+/* O que muda o mundo inteiro: uma mente que aparece uma vez na história, a guerra de todos contra todos e a união entre povos. */
+var SS = globalThis.SS || (globalThis.SS = {});
+(() => {
+  const { Sim, Planet, TECHS, ACTS, clamp } = SS, P = Sim.prototype, PP = Planet.prototype, FATE = SS.FATE ||= {};
+  const O = (act, t, d, l, eff = {}, x = {}) => ({ act, t, d, l, eff, ...x });
+
+  /* ---------- a mente de uma era ----------
+     No máximo uma por mundo. A obra leva anos e vale para todos os povos. */
+  const WONDERS = {
+    lingua: { e: [1, 9], t: 'A língua de todos', d: 'Duzentas palavras, sem exceções. Dá para brigar nela, mas dá preguiça.', run(pl) { pl.warm(26, -28); for (const s of pl.sims) { s.S.ills.intol = Math.max(0, s.S.ills.intol - 14); s.gift('A língua de todos', { trade: .12, know: .05 }); } }, ok: 'Dois pescadores de povos inimigos discutem o preço do peixe e se entendem. É a primeira vez.' },
+    pao: { e: [1, 9], t: 'O pão que não acaba', d: 'Um grão que cresce na areia, no gelo e no telhado.', run(pl) { for (const s of pl.sims) { s.S.stock.food += 200; s.S.crises = s.S.crises.filter(c => c.id !== 'fome'); s.gift('O pão que não acaba', { food: .24, health: 4 }); } }, ok: 'As guerras por comida perdem o motivo. As outras continuam tendo os delas.' },
+    livros: { e: [2, 9], t: 'A biblioteca do mundo', d: 'Tudo o que qualquer povo sabe, numa estante que todos podem abrir.', run(pl) { for (const s of pl.sims) { for (let n = 0; n < 6; n++) { const t = Object.values(TECHS).find(t => !t.path && !t.branch && t.era <= s.S.era && s.S.techs[t.id] == null && !s.techLack(t.id).length && pl.sims.some(o => o !== s && o.S.techs[t.id] != null)); if (!t) break; s.gainTech(t, 'Lido na biblioteca do mundo'); } s.gift('A biblioteca do mundo', { know: .18 }); } }, ok: 'Há uma fila na porta em dezessete idiomas, e ninguém fala alto.' },
+    corpo: { e: [4, 9], t: 'O mapa do corpo', d: 'Cada dor tem um endereço.', run(pl) { for (const s of pl.sims) { delete s.S.eff.plague; s.S.crises = s.S.crises.filter(c => c.id !== 'peste'); s.gift('O mapa do corpo', { health: 12, birth: .06 }); } }, ok: 'As parteiras choram de alegria. Os coveiros mudam de ramo.' },
+    sol: { e: [6, 9], t: 'Um sol na garrafa', d: 'Luz para todos, fumaça para ninguém.', run(pl) { for (const s of pl.sims) { s.S.climate *= .5; s.S.crises = s.S.crises.filter(c => c.id !== 'energia'); s.gift('Um sol na garrafa', { build: .16, metal: .08, poll: -.4 }); } }, ok: 'As chaminés viram mirantes.' },
+    escudo: { e: [5, 9], t: 'O guarda-chuva do mundo', d: 'Para o dia em que cair alguma coisa grande.', run(pl) { pl.fate.shield = 1; pl.warm(10, -10); for (const s of pl.sims) s.gift('O guarda-chuva do mundo', { defense: .15, stab: 5 }); }, ok: 'Ninguém sabe se funciona. Todos dormem melhor.' },
+  };
+  FATE.mente = {
+    name: 'A mente de uma era', ok: () => true,
+    ask(s, p) { return { kind: 'Uma vez na história', title: `${p.n} vê o mundo inteiro`, text: `Gênios enxergam o que falta ao seu povo. ${p.n} enxerga o que falta a todos. Só há tempo, numa vida, para uma obra.`, opts: [...p.ids.map(k => O(k, WONDERS[k].t, WONDERS[k].d, { curio: .6, coop: .5 }, { gold: -2, foodPct: -.12, happy: 8 }, { sure: 1 })), O('', 'Guardar só para nós', 'O mundo que se vire. Nós teremos quem pensa por ele.', { coop: -1, work: .3 }, { knowPct: 1.5, stab: 6, blame: 8 }, { sure: 1 })] }; },
+    act(s, p, o) { const pl = s.planet; if (!o.act) { s.gift(`Cadernos de ${p.n}`, { know: .15, build: .08 }); return; } pl.fate.big = { k: o.act, n: p.n, by: s.S.tag, due: pl.now + pl.rng.int(50, 96) }; pl.cry('tech', WONDERS[o.act].t, `${p.n}, de ${s.S.name}, começa uma obra para o mundo inteiro. Gente de toda parte chega para ajudar.`, { x: s.S.cx, y: s.S.cy }); },
+  };
+
+  /* ---------- guerra mundial ---------- */
+  FATE.mundial = {
+    name: 'Guerra mundial', ok: pl => !!pl.fate.ww,
+    ask(s) { const w = s.planet.fate.ww, nm = l => l.map(t => s.planet.byTag(t)?.S.name).filter(Boolean).slice(0, 3).join(', '); return { kind: 'Guerra mundial', title: 'De que lado?', text: `De um lado, ${nm(w.a)}. Do outro, ${nm(w.b)}. Os dois mandaram embaixadores, e os dois trouxeram mapas com a nossa terra já pintada.`, opts: [O('a', `Ao lado de ${nm(w.a.slice(0, 1))}`, 'A causa é justa. Dizem.', { milit: .9 }, { stab: 5, happy: -6 }, { sure: 1 }), O('b', `Ao lado de ${nm(w.b.slice(0, 1))}`, 'A causa também é justa. Também dizem.', { milit: .9 }, { stab: 5, happy: -6 }, { sure: 1 }), O('', 'Ficar de fora', 'Vender aos dois e dormir mal.', { milit: -.6, work: .4 }, { gold: 3, happy: -3, ills: { corrup: 4 } }, { sure: 1 }), O('paz', 'Pôr todos à mesa', 'Alguém tem de ser chato o bastante.', { coop: 1, milit: -.5 }, { gold: -2, happy: 7 })] }; },
+    act(s, p, o) { const pl = s.planet, w = pl.fate.ww; if (o.act === 'a' || o.act === 'b') pl.enlist(s, o.act); else if (o.act === 'paz') { w.talk = (w.talk || 0) + 1; w.end = Math.min(w.end, pl.now + 14); } },
+  };
+
+  /* ---------- união de povos ---------- */
+  const LV = [null, { name: 'Liga', mods: { trade: .05, stab: 2 }, d: 'Ninguém ataca ninguém, e há reuniões longas.' }, { name: 'Mercado comum', mods: { trade: .12, know: .06, happy: 2 }, d: 'Uma alfândega a menos em cada ponte.' }, { name: 'Federação', mods: { trade: .16, know: .12, stab: 5, happy: 4, defense: .2 }, d: 'Uma mesa, muitas línguas e um exército que quase não sai de casa.' }];
+  const UN = ['da Mesa Redonda', 'das Sete Pontes', 'do Pão Repartido', 'das Duas Margens', 'do Farol', 'da Palavra Dada', 'do Horizonte'];
+  FATE.uniao = {
+    name: 'União de povos', ok: (pl, s, p) => !pl.unionOf(s) && (p.id ? pl.fate.unions.some(u => u.id === p.id) : p.tags.filter(t => pl.byTag(t)).length > 1),
+    ask(s, p) { const pl = s.planet, u = p.id && pl.fate.unions.find(u => u.id === p.id), nm = (u ? u.tags : p.tags).filter(t => t !== s.S.tag).map(t => pl.byTag(t)?.S.name).filter(Boolean).join(', '); return { kind: 'Entre povos', title: u ? `${u.n} nos convida` : 'E se fôssemos um só?', text: u ? `${nm} já dividem leis e mercados. Há uma cadeira vazia com o nosso nome.` : `${nm} propõem uma união: nenhuma guerra entre nós e decisões em comum. Cada um guarda a bandeira e a receita de sopa.`, opts: [O('sim', u ? 'Entrar' : 'Fundar a união', 'Uma cadeira, um voto, muitas reuniões.', { coop: .9, liberty: .2 }, { happy: 5, stab: 3, gold: -.8, vals: { coop: 3 } }, { sure: 1 }), O('', 'Continuar sozinhos', 'Amigos, sim. Sócios, não.', { liberty: .5, coop: -.6 }, { stab: 4, happy: -2 }, { sure: 1 })] }; },
+    act(s, p, o) { const pl = s.planet; if (o.act !== 'sim') return; if (p.id) pl.enter(pl.fate.unions.find(u => u.id === p.id), s); else pl.unite(p.tags.map(t => pl.byTag(t)).filter(q => q && !pl.unionOf(q))); },
+  };
+  ACTS.uniao = {
+    name: 'Propor uma união', d: 'Uma cadeira, um voto, muitas reuniões.', cost: 34, good: ['nunca mais guerra entre os dois', 'comércio, saber e ordem em comum'], loss: ['quem sair dela fica malvisto'],
+    can: (x, y, r) => { const pl = x.planet, a = pl.unionOf(x), b = pl.unionOf(y); return a && a === b ? 'não estar na mesma união' : a && b ? 'que um dos dois esteja fora de outra união' : x.S.era < 3 ? 'uma era mais avançada' : !['comercio', 'alianca'].includes(r.st) ? 'comércio ou aliança' : r.v < 40 ? `amizade 40 (hoje ${Math.round(r.v)})` : r.ten > 50 ? `tensão até 50 (hoje ${Math.round(r.ten)})` : null; },
+    odds: (x, y, r) => clamp(.3 + r.v / 190 + (y.S.vals.coop - 50) / 160, .1, .92), ok(x, y) { const pl = x.planet, a = pl.unionOf(x), b = pl.unionOf(y); if (a) pl.enter(a, y); else if (b) pl.enter(b, x); else pl.unite([x, y]); return `${y.S.name} aceita sentar à mesma mesa.`; }, bad(x, y, r) { SS.bondShift(r, -4, 3); return `${y.S.name} prefere as próprias leis.`; },
+  };
+
+  P.gift = function (n, mods) { const S = this.S; S.mods = S.mods.filter(m => m.n !== n); S.mods.push({ n, mods, until: S.month + 720 }); };
+
+  const baseFate = PP.fateMonth, baseInit = PP.initFate, baseDrop = PP.drop, baseDeter = PP.deter, baseDeclare = PP.declare, baseMods = PP.mods, baseEnd = PP.endWar;
+  Object.assign(PP, {
+    initFate(f) { baseInit.call(this, f); this.fate.unions ||= []; this.fate.big ||= null; this.fate.ww ||= null; },
+    fateMonth() { baseFate.call(this); const b = this.fate.big; if (b && this.now >= b.due) this.crown(b); if (this.fate.ww) this.wwMonth(); if (this.now % 12 === 9) { this.mindYear(); this.wwYear(); this.unionYear(); } },
+    drop(g) { baseDrop.call(this, g); const t = g.S.tag, f = this.fate; if (!f) return; for (const u of [...f.unions]) if (u.tags.includes(t)) this.leave(u, t); if (f.ww) for (const k of ['a', 'b']) f.ww[k] = f.ww[k].filter(q => q !== t); },
+
+    mindYear() { const f = this.fate, rng = this.rng; if (f.mind || f.big || this.now < 600 || this.lead() < 2 || !rng.chance(.0005)) return; this.mind(rng.weighted(this.sims, s => (s.S.vals.curio / 50) ** 2 * (1 + s.st.cov.school) * (s.S.people.length > 30 ? 1 : 0))); },
+    mind(s) { const f = this.fate, rng = this.rng; if (f.big) return false; const keep = s.S.genAsk, g = s.genius(true), n = g?.n || SS.personName(rng); s.S.genAsk = keep; if (g) { g.t = 'A mente de uma era'; g.until = Math.max(g.until, s.S.month + 180); } const L = Object.keys(WONDERS).filter(k => s.S.era >= WONDERS[k].e[0] && s.S.era <= WONDERS[k].e[1]), ids = []; while (ids.length < 3 && ids.length < L.length) { const k = rng.pick(L); if (!ids.includes(k)) ids.push(k); } if (!ids.length) return false; f.mind = this.now; this.cry('era', 'A mente de uma era', `Em ${s.S.name} vive ${n}. Dizem que nasce alguém assim a cada dez mil anos, e que desta vez foi agora.`, { x: s.S.cx, y: s.S.cy }); this.askAll({ k: 'mente', n, ids }, [s]); return true; },
+    crown(b) { const s = this.byTag(b.by), W = WONDERS[b.k]; this.fate.big = null; if (!this.sims.length) return; W.run(this); for (const q of this.sims) { q.mood('happy', 12, 5); q.computeMods(); } if (s) s.raise('monument', `Obra de ${b.n}`); this.fate.hope = this.now; this.cry('good', W.t, W.ok, s && { x: s.S.cx, y: s.S.cy }); },
+
+    /* ---------- a guerra de todos ----------
+       Começa numa guerra comum, entre povos com amigos demais */
+    wwYear() {
+      const f = this.fate, rng = this.rng; if (f.ww || f.doom || this.sims.length < 4 || this.lead() < 6 || this.now - (f.wwAt ?? -9999) < 1440) return; const R = Object.values(this.rel), war = []; for (let i = 0; i < this.sims.length; i++) for (let j = i + 1; j < this.sims.length; j++) if (this.get(this.sims[i], this.sims[j])?.st === 'guerra' && Math.min(this.sims[i].S.era, this.sims[j].S.era) > 4) war.push([this.sims[i], this.sims[j]]); if (!war.length) return;
+      const heat = R.reduce((a, r) => a + (r.ten ?? 25), 0) / R.length, al = R.filter(r => r.st === 'alianca').length; if (rng.chance(clamp(.014 * (heat / 40) ** 2 * (1 + al * .2), 0, .12))) this.worldWar(...rng.pick(war));
+    },
+    // Para que lado cada um pende: amizade, aliança e mesa em comum
+    lean(s, a, b) { const k = o => { const r = this.get(s, o); return r ? r.v + (r.st === 'alianca' ? 70 : r.st === 'guerra' ? -90 : 0) + (this.sameUnion(s, o) ? 90 : 0) : 0; }; return k(a) - k(b); },
+    worldWar(a, b) {
+      const f = this.fate, h = this.host, side = { a: [a], b: [b] }, rest = this.sims.filter(s => s !== a && s !== b && s.S.people.length > 24 && (this.get(s, a) || this.get(s, b))); if (f.ww || rest.length < 2) return false; const ask = !h.S.auto && rest.includes(h);
+      for (const s of rest.filter(s => !ask || s !== h).sort((x, y) => Math.abs(this.lean(y, a, b)) - Math.abs(this.lean(x, a, b)))) { const l = this.lean(s, a, b), k = l > 0 ? 'a' : 'b', o = k === 'a' ? 'b' : 'a'; if (Math.abs(l) > 24 || side[k].length < 2 || (side[k].length <= side[o].length && this.rng.chance(.5))) side[k].push(s); } for (const [x, y] of [['a', 'b'], ['b', 'a']]) if (side[x].length < 2) { const z = rest.find(s => (!ask || s !== h) && !side.a.includes(s) && !side.b.includes(s)); if (z) side[x].push(z); else if (side[y].length > 2) side[x].push(side[y].pop()); } /* chama quem estava de fora ou quem estava menos convencido */ if (side.a.length < 2 || side.b.length < 2) return false;
+      f.ww = { a: [a.S.tag], b: [b.S.tag], m: this.now, end: this.now + this.rng.int(50, 110), dead: 0, pop: this.sims.reduce((n, s) => n + s.people(), 0) }; f.wwAt = this.now; this.cry('bad', 'Guerra mundial', `O que era entre ${a.S.name} e ${b.S.name} agora é entre todos. As alianças puxam umas às outras como contas de um colar.`, { x: a.S.cx, y: a.S.cy }); for (const k of ['a', 'b']) for (const s of side[k]) this.enlist(s, k); if (ask) this.askAll({ k: 'mundial' }, [h]); h.emit('fate'); return true;
+    },
+    enlist(s, k) {
+      const w = this.fate.ww, o = k === 'a' ? 'b' : 'a'; if (!w) return; if (!w[k].includes(s.S.tag)) w[k].push(s.S.tag); w[o] = w[o].filter(t => t !== s.S.tag);
+      for (const t of w[k]) { const q = this.byTag(t), r = q && q !== s && this.get(s, q), i = this.sims.indexOf(s) < this.sims.indexOf(q); if (!r) continue; if (r.st === 'guerra') { r.war.s = 0; this.peace(i ? s : q, i ? q : s); } SS.bondShift(r, 16, -20); }
+      for (const t of w[o]) { const q = this.byTag(t), r = q && this.get(s, q); if (!r || r.st === 'guerra') continue; const u = this.unionOf(s); if (u && u.tags.includes(t)) this.leave(u, s.S.tag); const i = this.sims.indexOf(s) < this.sims.indexOf(q); this.set(i ? s : q, i ? q : s, 'guerra'); r.v = Math.min(r.v, -45); r.ten = 92; r.pact = r.truce = 0; } s.mood('stab', 6, 3); if (['paz', 'milicia'].includes(s.S.army.post) && s.S.auto) s.S.army.post = 'exercito'; s.computeMods();
+    },
+    wwPairs() { const w = this.fate.ww, o = []; for (const x of w.a) for (const y of w.b) { const a = this.byTag(x), b = this.byTag(y), r = a && b && this.get(a, b); if (r?.st === 'guerra') o.push(this.sims.indexOf(a) < this.sims.indexOf(b) ? [a, b, r, 1] : [b, a, r, -1]); } return o; },
+    wwMonth() {
+      const w = this.fate.ww, L = this.wwPairs(); if (L.length && this.now < w.end) return; let sc = w.sc || 0; for (const [, , r, i] of L) sc += (r.war?.s || 0) * i; this.fate.ww = null; for (const [a, b] of L) this.peace(a, b); const now = this.sims.reduce((n, s) => n + s.people(), 0), win = Math.abs(sc) < 2 ? null : sc > 0 ? 'a' : 'b';
+      for (const k of ['a', 'b']) for (const t of w[k]) { const s = this.byTag(t); if (!s) continue; s.S.mods.push({ n: 'Geração perdida', mods: { happy: -6, birth: -.08, know: .05 }, until: s.S.month + 132 }); s.shift('milit', -5, 'Guerra mundial'); s.shift('coop', 3, 'Guerra mundial'); if (win && k !== win) s.econCrash(); s.computeMods(); } this.warm(6, -22); this.fate.hope = this.now; this.host.emit('fate');
+      this.cry('era', 'O armistício', `Às onze horas, os canhões param. ${win ? `Vence o lado de ${this.byTag(w[win][0])?.S.name || 'quem sobrou'}, se é que a palavra serve.` : 'Ninguém sabe dizer quem venceu.'}${now < w.pop * .97 ? ` O mundo tem ${SS.fmtPop(w.pop - now)} pessoas a menos.` : ''}`, null);
+    },
+    endWar(a, b, r) { const w = this.fate.ww, A = a.S.tag, B = b.S.tag; if (w && r.war && ((w.a.includes(A) && w.b.includes(B)) || (w.b.includes(A) && w.a.includes(B))) && this.now < w.end && Math.min(a.S.people.length, b.S.people.length) > 24 && r.war.y < 10) return; return baseEnd.call(this, a, b, r); }, // ninguém assina paz sozinho tão cedo
+
+    /* ---------- uniões ---------- */
+    unionOf(s) { return this.fate?.unions.find(u => u.tags.includes(s.S.tag)) || null; },
+    sameUnion(a, b) { const u = this.unionOf(a); return !!u && u.tags.includes(b.S.tag); },
+    unionLv: u => LV[u.lv],
+    unite(l) { if (l.length < 2) return null; const f = this.fate, used = f.unions.map(u => u.b), b = this.rng.pick(UN.filter(n => !used.includes(n)).concat(used.length >= UN.length ? UN : [])), u = { id: (f.uid = (f.uid || 0) + 1), b, n: `União ${b}`, c: l[0].S.color, tags: l.map(s => s.S.tag), m: this.now, lv: 1, up: this.now }; f.unions.push(u); this.tie(u); this.cry('era', u.n, `${l.map(s => s.S.name).join(', ')} juram nunca mais lutar entre si e passam a decidir juntos o que é de todos.`, { x: l[0].S.cx, y: l[0].S.cy }); return u; },
+    tie(u) { const l = u.tags.map(t => this.byTag(t)).filter(Boolean); for (const a of l) for (const b of l) if (this.sims.indexOf(a) < this.sims.indexOf(b)) { if (!this.get(a, b)) this.meet(a, b); let r = this.get(a, b); if (r.st === 'guerra') { r.war.s = 0; this.peace(a, b); r = this.get(a, b); } if (u.lv > 2) { if (r.st !== 'alianca') this.set(a, b, 'alianca'); } else if (r.st === 'contato') this.set(a, b, 'comercio'); r.emb = 0; r.trib = null; if (r.shut) r.shut = {}; SS.bondShift(r, 6, -14); } for (const s of l) s.computeMods(); },
+    enter(u, s) { if (!u || this.unionOf(s)) return false; u.tags.push(s.S.tag); this.tie(u); this.news('good', `${s.S.name} entra na ${u.n}.`, s, this.byTag(u.tags[0]), s === this.host); return true; },
+    leave(u, t) { u.tags = u.tags.filter(q => q !== t); const s = this.byTag(t); if (s) { this.news('bad', `${s.S.name} deixa a ${u.n}.`, s, this.byTag(u.tags[0]), s === this.host); s.S.unionNo = this.now; s.computeMods(); } if (u.tags.length < 2) { this.fate.unions = this.fate.unions.filter(q => q !== u); const z = this.byTag(u.tags[0]); if (z) { this.news('info', `A ${u.n} acaba por falta de quem se sente à mesa.`, z); z.computeMods(); } } },
+    // Quem jura não atacar não ataca. Para romper, é preciso sair primeiro.
+    deter(by, on) { return this.sameUnion(by, on) ? 0 : baseDeter.call(this, by, on); },
+    declare(by, on, a, b) { const t = on || (by === a ? b : a), u = this.unionOf(by); if (u && t && u.tags.includes(t.S.tag)) { for (const q of u.tags) { const o = this.byTag(q); if (o && o !== by && o !== t && this.get(by, o)) SS.bondShift(this.get(by, o), -20, 22); } by.S.greed = (by.S.greed || 0) + 10; this.leave(u, by.S.tag); } return baseDeclare.call(this, by, on, a, b); },
+    mods(s) { const m = baseMods.call(this, s), u = this.unionOf(s); if (u) { const L = LV[u.lv].mods, k = .7 + Math.min(6, u.tags.length) * .1; for (const q in L) m[q] = (m[q] || 0) + L[q] * k; } return m; },
+    unionYear() {
+      const f = this.fate, rng = this.rng, h = this.host, hope = this.now - (f.hope ?? -9999) < 300 ? 1 : 0, good = (a, b, v) => { const r = this.get(a, b); return !!r && r.st !== 'guerra' && r.v > v - hope * 14 && (r.ten ?? 25) < 48 + hope * 10 && !(r.trib || r.emb > 0); }, free = s => !this.unionOf(s) && s.S.people.length > 20 && s.S.era > 3 && this.now - (s.S.unionNo ?? -9999) > 480;
+      for (const u of [...f.unions]) {
+        const l = u.tags.map(t => this.byTag(t)).filter(Boolean); let v = 0, n = 0; for (const a of l) { let m = 0; for (const b of l) if (a !== b) { const r = this.get(a, b); if (!r) continue; m += r.v; if (this.sims.indexOf(a) < this.sims.indexOf(b)) { v += r.v; n++; SS.bondShift(r, .2 + u.lv * .2, -1 - u.lv); } } const z = l.length > 1 ? m / (l.length - 1) : 99, w = { conquista: .03, liberdade: .012, ordem: .008 }[a.S.amb?.k] || .0015; if (a.S.auto && u.tags.includes(a.S.tag) && rng.chance(z < 14 ? .3 : w * (1.4 - this.affinity(a, l[0] === a ? l[1] || a : l[0])))) this.leave(u, a.S.tag); }
+        if (!f.unions.includes(u)) continue; if (u.lv < 3 && this.now - u.up > (u.lv === 1 ? 300 : 480) && n && v / n > 44 + u.lv * 12 && rng.chance(.022 + hope * .03)) { u.lv++; u.up = this.now; u.n = `${u.lv === 3 ? 'Federação' : 'União'} ${u.b}`; this.tie(u); this.cry('era', u.lv === 3 ? u.n : `${u.n}: mercado comum`, LV[u.lv].d, { x: l[0].S.cx, y: l[0].S.cy }); }
+        const s = this.sims.find(s => free(s) && l.filter(o => good(s, o, 46)).length > l.length / 2 && !l.some(o => this.get(s, o)?.st === 'guerra')); if (s && rng.chance(.05 + hope * .08)) { s.S.unionNo = this.now; if (s === h && !h.S.auto) this.askAll({ k: 'uniao', id: u.id }, [h]); else if (rng.chance(clamp(s.S.vals.coop / 80, .2, .95))) this.enter(u, s); }
+      }
+      if (f.doom || f.ww || f.unions.length > 2 || this.lead() < 5) return; const c = this.sims.filter(free), seed = c.filter(s => rng.chance(.0006 + s.S.vals.coop / 40000 + (s.S.amb?.k === 'uniao' ? .012 : 0) + hope * .02))[0]; if (!seed) return; const g = [seed]; for (const s of c) if (s !== seed && g.every(q => good(s, q, 48))) g.push(s); const need = this.sims.length > 3 ? 3 : 2; if (g.length < need) return; const l = g.slice(0, 6);
+      if (l.includes(h) && !h.S.auto) { h.S.unionNo = this.now; this.askAll({ k: 'uniao', tags: l.map(s => s.S.tag) }, [h]); } else this.unite(l);
+    },
+  });
+  const unleash = PP.unleash; PP.unleash = function (k) { const h = this.host; if (k === 'mente') return h.S.free && !h.S.over && !h.S.pending && this.mind(h); if (k === 'mundial') { if (!h.S.free || h.S.over || h.S.pending || this.fate.ww) return false; const l = this.sims.filter(s => s !== h && s.S.people.length > 16).sort((a, b) => b.S.people.length - a.S.people.length); for (const a of l) for (const b of l) if (a !== b && this.get(a, b)?.st !== 'alianca' && this.get(a, b)) return this.worldWar(a, b); return false; } if (k === 'uniao') { if (!h.S.free || h.S.over || h.S.pending || this.unionOf(h)) return false; const l = this.partners(h).filter(o => !this.unionOf(o) && this.get(h, o).st !== 'guerra').sort((a, b) => this.get(h, b).v - this.get(h, a).v).slice(0, 3); if (!l.length) return false; this.askAll({ k: 'uniao', tags: [h, ...l].map(s => s.S.tag) }, [h]); return true; } return unleash.call(this, k); };
+  Object.assign(SS, { WONDERS, UNION_LV: LV });
+})();

@@ -58,7 +58,11 @@ Há três espaços de salvamento. O mundo aberto é salvo sozinho no espaço del
 - **Outros povos**: você escolhe quantos, até o limite da terra habitável (de 2 no mapa Pequeno a 16 no Gigante). Cada um é uma sociedade completa, com território próprio, e o contato depende da distância, da era e dos barcos. Há comércio, aliança, guerra, paz, absorção e embaixadas. Ideias de povos conhecidos barateiam descobertas.
 - **Escassez**: faltar um recurso por muito tempo leva a negociar, tomar de um vizinho conhecido, mudar de terra ou definhar.
 - **Governos**: 74 formas. Uma só é adotada se o povo a conhece, pelo estudo ou por um vizinho, e se algo provoca a mudança: alguém que a defenda, uma figura influente, uma revolta ou a sua proposta de reforma.
-- **Sociedades alternativas**: nove caminhos (steampunk, cyberpunk, solarpunk...) com marcos próprios em cada era. Quem escolhe um só é chamado a mudar quando há uma fusão que combina, como solarpunk com biopunk.
+- **Sociedades alternativas**: nove caminhos (steampunk, cyberpunk, solarpunk...) com marcos próprios em cada era. Cada um se abre por feitos, não por pontos: o biopunk pede genética, dois hospitais e ter sobrevivido a uma epidemia. A lista do que falta fica em Saberes. Quem escolhe um só é chamado a mudar quando há uma fusão que combina, como solarpunk com biopunk.
+- **Saltos**: toda sociedade, inclusive a histórica, evolui em três saltos com requisitos próprios. A arcana chega à alta magia, a cyberpunk se enche de ciborgues, a solarpunk acaba com a fome. Os saltos mudam regras do jogo e a aparência das pessoas.
+- **Fim do mundo**: cinco versões, raras e globais: meteoro gigante, apocalipse zumbi, arrebatamento, invasão alienígena e guerra nuclear. Cada povo escolhe como reagir. Dá para desviar o meteoro, achar a cura ou descobrir o ponto fraco das naves, e sempre sobra alguém.
+- **Mudanças globais**: no máximo uma vez por mundo nasce a mente de uma era, que faz uma obra para todos os povos. Guerras entre povos com amigos demais podem virar guerra mundial. Povos próximos podem formar uma união, que começa como liga e pode chegar a federação.
+- **Estranhezas**: coisas pequenas que acontecem uma vez e ninguém explica.
 - **Mitos**: antes do método científico, um vulcão ou um eclipse é um recado. A leitura que o povo faz vira crença e pode mudar seu rumo.
 - **Gênios**: cada um chega com três ou quatro projetos, e só um pode ser bancado. O desfecho só aparece anos depois, e alguns fazem mal: um elixir da juventude pode matar quem governa e abrir uma crise de sucessão.
 - **Figuras**: pacifistas, conquistadores, tiranos e outros arquétipos surgem conforme a direção da sociedade. Todos os nomes são inventados.
@@ -90,8 +94,12 @@ JavaScript puro, sem dependências nem build. Arte e música são geradas por c�
 | `js/bonds.js` | Amizade, tensão, tratados e gestos entre povos |
 | `js/crisis.js` | Crises, povos englobados e separações |
 | `js/minds.js` | Governantes, projetos de gênios e risco das figuras |
+| `js/screen.js` | Arranjo por tamanho de tela, escala da interface e preferências de leitura e movimento |
 | `js/lore.js` | Saber por conquista e compra, e povos menores |
 | `js/rift.js` | Cisão: um povo que nasce de outro |
+| `js/ascent.js` | O que cada sociedade pede para existir e os saltos que ela pode dar |
+| `js/doom.js` | Os cinco fins do mundo e as estranhezas |
+| `js/league.js` | Mente de uma era, guerra mundial e uniões de povos |
 | `js/spirit.js` | Aptidões, temperamento e ambição de cada povo |
 | `js/polity.js` | Chance das decisões, transição de governo e aprovação |
 | `js/watch.js` | Modo Observar |

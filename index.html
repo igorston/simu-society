@@ -2,26 +2,27 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tiny Globe</title>
 <meta name="description" content="Crie um mundo, escolha um povo e observe uma sociedade viver da pré-história às estrelas.">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<canvas id="view" aria-label="Mapa do mundo"></canvas>
+<canvas id="view" tabindex="0" role="application" aria-label="Mapa do mundo. Setas movem, mais e menos aproximam e afastam, Enter examina o centro."></canvas>
+<div id="ret" aria-hidden="true"></div>
 <div id="title" class="screen" hidden></div>
 <aside id="setup" class="win" hidden></aside>
 <div id="hud" hidden>
   <header id="top"></header>
   <nav id="tools" aria-label="Painéis"></nav>
-  <section id="panel" class="win" hidden></section>
-  <section id="inspect" class="win" hidden></section>
+  <section id="panel" class="win" tabindex="-1" hidden></section>
+  <div id="left"><section id="inspect" class="win" tabindex="-1" aria-label="Ficha" hidden></section><section id="legend" class="win" aria-label="Povos e suas cores" hidden></section></div>
   <section id="chron" aria-label="Crônica" aria-live="polite"></section>
-  <section id="legend" class="win" aria-label="Povos e suas cores" hidden></section>
-  <div id="mini" class="win"><div class="mbt"><button data-act="home" title="Voltar à cidade (H)">Cidade</button><button data-act="space" title="Ver o mundo do espaço (O)">Espaço</button><button data-polit="2" title="Cores dos povos: nenhuma, suave ou mapa político (P)">Povos</button></div><canvas id="minimap" aria-label="Minimapa"></canvas></div>
+  <div id="mini" class="win"><div class="mbt"><button data-act="home" title="Voltar à cidade (H)">Cidade</button><button data-act="space" title="Ver o mundo do espaço (O)">Espaço</button><button data-polit="2" title="Cores dos povos: nenhuma, suave ou mapa político (P)">Povos</button></div><canvas id="minimap" aria-hidden="true"></canvas></div>
 </div>
-<div id="aim" hidden></div>
-<div id="toasts" aria-live="assertive"></div>
+<div id="zoom" role="group" aria-label="Câmera" hidden><button class="btn" data-act="zin" aria-label="Aproximar">+</button><button class="btn" data-act="zout" aria-label="Afastar">−</button><button class="btn home" data-act="home" aria-label="Voltar à cidade"></button></div>
+<div id="aim" role="status" hidden></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 <div id="modal" hidden></div>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <noscript>Este jogo precisa de JavaScript.</noscript>
@@ -47,6 +48,9 @@
 <script src="js/minds.js"></script>
 <script src="js/lore.js"></script>
 <script src="js/rift.js"></script>
+<script src="js/ascent.js"></script>
+<script src="js/doom.js"></script>
+<script src="js/league.js"></script>
 <script src="js/spirit.js"></script>
 <script src="js/polity.js"></script>
 <script src="js/watch.js"></script>
@@ -56,6 +60,7 @@
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/saves.js"></script>
+<script src="js/screen.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

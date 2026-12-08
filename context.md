@@ -26,6 +26,7 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - Números do povo mudam com o que ele vive. Todo avanço e toda obra consomem recursos.
 - O povo prefere o recurso farto e próximo que combina com seus traços, sem abandonar os outros.
 - Governo só muda por ideia conhecida, defensor influente, figura, revolta ou reforma. Sociedades laicas resistem a Estados religiosos.
+- Sociedades especiais se abrem por feitos específicos, nunca por pontuação de traço, e evoluem em saltos com a passagem do tempo.
 - Sociedades alternativas têm evolução própria. Quem escolhe uma só recebe proposta de fusão que combine.
 - População em escala estatística, como em jogos de cidade: poucos bonecos representam milhões.
 
@@ -53,6 +54,13 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - O peso do território cede com terreno fácil, governo adequado, recursos por perto e distância dos outros povos.
 - Os povos precisam ser fáceis de distinguir no mapa e do espaço.
 
+**Eventos globais**
+- O fim do mundo é um segredo raro, não um ciclo: uma partida comum pode não ver nenhum. Atinge todos, tem resposta possível e nunca apaga o último povo.
+- Com a frequência de desastres em zero, só a guerra nuclear pode acontecer, porque é obra dos povos.
+- A mente de uma era surge no máximo uma vez por mundo.
+- Uniões impedem guerra entre os membros. Quem quer atacar precisa romper antes e paga com a confiança dos outros.
+- O tom das estranhezas é leve, sem explicação e sem tutorial.
+
 **Clima**
 - Cada região tem estações próprias. Neve não aparece nos trópicos, que têm chuva e seca.
 
@@ -69,9 +77,13 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - A economia surge aos poucos, uma etapa por vez, e o painel só aparece quando ela passa a existir.
 - Dinheiro é motivo de guerra: dívida, tarifa e embargo, novos mercados, riqueza do vizinho, caravanas saqueadas e calotes. Comércio forte reduz a chance.
 
+**Interface**
+- O jogo precisa funcionar bem em telas grandes e pequenas, com toque, mouse ou só teclado. Foi conferido de 320 px de largura até 4K.
+- No celular, o mapa vem primeiro: poucos números à vista, barra com nomes embaixo (ou ao lado, deitado) e o resto em "Mais".
+
 ## Estado atual
 
-- Todos os sistemas acima estão no jogo, cobertos por 74 testes.
+- Todos os sistemas acima estão no jogo, cobertos por 83 testes.
 - O Clã guerreiro e os Trocadores de conchas seguem mais lentos que os outros, mas sobrevivem: um aprende conquistando, o outro comprando. Cada povo sente a vida conforme seus valores, como a honra das armas ou o gosto pelo ofício.
 - Campanhas militares saem sozinhas, conforme a postura escolhida no conselho.
 - Há três espaços com salvamento automático e exclusão, além de baixar e abrir mundos em arquivo.
