@@ -120,7 +120,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     pay(c) { for (const r in c) this.S.stock[r] = Math.max(0, this.S.stock[r] - c[r]); }
     short(c) { const o = []; for (const r in c) if (this.S.stock[r] < c[r]) o.push(`${Math.ceil(c[r] - this.S.stock[r])} de ${MNAME[r]}`); return o; }
     techMat(id) { const t = TECHS[id], o = {}; for (const r in t.mat) if (r !== 'metal' || t.era > 2) o[r] = Math.max(1, Math.round(TECH_UNITS[t.era] * t.mat[r])); return o; }
-    eraCost() { return ERA_COST[this.S.era] || {}; }
+    eraCost() { const c = ERA_COST[this.S.era] || {}, h = this.burden(); if (!h) return c; const o = {}; for (const r in c) o[r] = Math.round(c[r] * (1 + h * .7)); return o; }
     // Materiais prometidos a uma descoberta ou à virada de era
     promised() { const S = this.S, o = {}, add = c => { for (const r in c) o[r] = (o[r] || 0) + c[r]; }; if (S.research && S.know >= this.techCost(S.research) * .7) add(this.techMat(S.research)); if (S.era < 9 && !this.eraNeeds(true).length) add(this.eraCost()); return o; }
     // Obras comuns não podem gastar o que está prometido há tempo demais
@@ -303,7 +303,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       for (const p of workers) if (!p.w && posts[p.j]) { const b = posts[p.j].find(b => b.wk < BLD[b.t].slots); if (b) { p.w = b.id; b.wk++; } }
       this.n = n; this.nWork = N;
     }
-    consumption() { let c = 0; for (const p of this.S.people) c += p.a < 168 ? .6 : p.j === 'soldier' ? 1.3 : 1; return c; }
+    consumption() { let c = 0; for (const p of this.S.people) c += p.a < 168 ? .6 : p.j === 'soldier' ? 1.3 : 1; return c * (1 + this.burden() * .2); } /* o que viaja longe se perde no caminho */
     cap() { const g = this.active('granary').length; return { food: 130 + g * 190 + this.S.people.length * 2, mat: 130 + g * 90 + this.S.era * 45 }; }
     housing() { let c = 0; for (const b of this.S.blds) if (b.t === 'house' && b.p >= 1 && b.hp > 0) c += ERAS[b.lv].cap; return c + 4; }
 
@@ -376,7 +376,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     }
 
     /* ---------- obras ---------- */
-    goalCost() { const g = this.S.goal; return !g ? {} : g.boat != null ? BOATS[g.boat].cost : g.up ? this.cost(g.t === 'center' ? 'temple' : g.t, g.t === 'center' ? .9 : g.re ? .25 : .45) : this.cost(g.t); }
+    goalCost() { const g = this.S.goal; return !g ? {} : g.boat != null ? BOATS[g.boat].cost : g.up ? this.cost(g.t === 'center' ? 'temple' : g.t, (g.t === 'center' ? .9 : g.re ? .25 : .45) * (this.byId.has(g.up) ? this.farCost(this.byId.get(g.up)) : 1)) : this.cost(g.t); }
     bias() { const o = { ...GOVS[this.S.gov].bias }, p = PATHS[this.S.path].bias; for (const k in p) o[k] = (o[k] || 1) * p[k]; return o; }
     chooseGoal() {
       const S = this.S, v = S.vals, pop = S.people.length, bias = this.bias(), cons = this.consumption(), opt = [], rt = this.rates();
@@ -402,7 +402,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (this.unlocked('launch') && !blocked('launch') && !this.count('launch')) opt.push({ t: 'launch', u: 1.7 });
       // A cidade se renova do centro para fora, uma construção por vez e uma época por vez
       const from = PATHS[S.path].from ?? 99, old = S.blds.filter(b => b.p >= 1 && b.hp >= 100 && !b.up && !b.gone && b.t !== 'farm' && b.t !== 'park' && (b.lv < S.era || (b.sty !== S.path && (b.lv >= from || (PATHS[b.sty]?.from ?? 99) <= b.lv))));
-      if (old.length) { const far = b => Math.hypot(b.x - S.cx, b.y - S.cy), b = old.reduce((a, c) => (c.lv - a.lv || far(c) - far(a)) < 0 ? c : a); opt.push({ t: b.t, up: b.id, re: b.lv >= S.era, u: .62 + Math.min(.4, old.length / S.blds.length * .4) + (b.t === 'house' && crowd > .84 ? .9 : 0) }); }
+      if (old.length) { const far = b => Math.hypot(b.x - S.cx, b.y - S.cy), rank = b => b.lv + far(b) / 11, b = old.reduce((a, c) => rank(c) < rank(a) ? c : a); /* o centro anda na frente, e a periferia fica eras atrás */ opt.push({ t: b.t, up: b.id, re: b.lv >= S.era, u: .62 + Math.min(.4, old.length / S.blds.length * .4) + (b.t === 'house' && crowd > .84 ? .9 : 0) }); }
       opt.sort((a, b) => b.u - a.u); return opt[0] || null;
     }
     construct() {
@@ -417,8 +417,8 @@ var SS = globalThis.SS || (globalThis.SS = {});
         if (b.p > .999) { b.p = 1; this.pave(b); if (b.t === 'house') this.homesDirty = true; this.emit('built', { b }); if (b.t !== 'house' && b.t !== 'farm' && !S.flags['first_' + b.t]) { S.flags['first_' + b.t] = 1; this.log('good', `Primeira construção do tipo: ${this.bname(b)}.`, b.x, b.y); } }
       }
       // Reformas: a construção segue em uso, entre andaimes, até ficar pronta
-      for (const b of blds) if (b.up && pw > 0) { if (b.hp <= 0 || b.gone) { b.up = null; continue; } const W = BLD[b.t].work * (b.up.lv > b.lv ? .55 : .3) * (1 + S.era * .05), d = Math.min((1 - b.up.p) * W, pw); b.up.p += d / W; pw -= d; if (b.up.p > .999) { b.lv = b.up.lv; b.sty = b.up.sty; b.gv = S.gov; b.up = null; if (b.t === 'house') this.homesDirty = true; this.w.mark(this.w.i(b.x, b.y)); this.emit('built', { b, up: true }); } }
-      this.worksTick(); this.wallTick(); this.roadTick();
+      for (const b of blds) if (b.up && pw > 0) { if (b.hp <= 0 || b.gone) { b.up = null; continue; } const W = BLD[b.t].work * (b.up.lv > b.lv ? .55 : .3) * (1 + S.era * .05) * this.farCost(b), d = Math.min((1 - b.up.p) * W, pw); b.up.p += d / W; pw -= d; if (b.up.p > .999) { b.lv = b.up.lv; b.sty = b.up.sty; b.gv = S.gov; b.up = null; if (b.t === 'house') this.homesDirty = true; this.w.mark(this.w.i(b.x, b.y)); this.emit('built', { b, up: true }); } }
+      this.worksTick(); this.wallTick(); this.roadTick(); this.spanTick();
       S.boats = S.boats.filter(b => S.month - b.m < BOATS[b.k].life * 12); // barcos velhos apodrecem
       const open = Math.floor(blds.reduce((n, b) => n + (b.p < 1 ? 1 : b.up ? .5 : 0), 0)), max = 1 + Math.floor(S.people.length / 55);
       if (!S.goal || S.month % 5 === 0) S.goal = this.chooseGoal();
@@ -651,7 +651,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (g.peak >= 0) add('vulcao', 'Erupção vulcânica', 'natural', .012, `Há um vulcão a ${Math.round(Math.hypot(g.peak % w.W - S.cx, (g.peak / w.W | 0) - S.cy))} passos da cidade`);
       add('tempestade', 'Tornado', 'natural', .022 + C * .035, C > .4 ? 'Ar quente alimenta tempestades' : 'Estação dos ventos');
       add('incendio', 'Incêndio florestal', 'natural', .025 + (S.eff.drought ? .12 : 0) + C * .04, S.eff.drought ? 'A mata está seca' : 'Raios e descuidos');
-      if (pop > 22) add('epidemia', 'Epidemia', 'natural', .012 + pop / 9000 + (70 - S.health) / 900, S.health < 50 ? 'Saúde fraca e muita gente junta' : 'Muita gente junta');
+      if (pop > 22) add('epidemia', 'Epidemia', 'natural', (.012 + pop / 9000 + (70 - S.health) / 900) * (1 + this.burden() * .6), S.health < 50 ? 'Saúde fraca e muita gente junta' : 'Muita gente junta');
       add('inverno', 'Inverno rigoroso', 'natural', .035 * (1.6 - w.temp[w.i(S.cx, S.cy)] / 160), 'Ventos do norte');
       add('meteoro', 'Queda de meteoro', 'natural', .0024, 'Acaso cósmico');
       if (ft.sea && g.sea > 20) add('tsunami', 'Tsunami', 'natural', ft.sea.f / 255 * .012, `Há uma falha no fundo do mar a ${Math.round(Math.hypot(ft.sea.x - S.cx, ft.sea.y - S.cy))} passos`);

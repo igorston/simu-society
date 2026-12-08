@@ -64,6 +64,19 @@ var SS = globalThis.SS || (globalThis.SS = {});
     force(vs) { return baseForce.call(this, vs) * (this.S.army.hungry ? .75 : 1); },
     realmMods() { const S = this.S, w = this.wallCov(), m = {}; if (w) { m.trade = -.06 * w; m.defense = .15 * w; } if (S.tired > 8) { m.happy = -S.tired * .11; m.stab = -S.tired * .07; m.build = -S.tired * .0015; } return m; },
 
+    /* ---------- o peso do território ----------
+       Terra grande não é crise: é conta. Come mais pelo caminho, pede mais manutenção, e cada reforma, saber e virada de era
+       precisa chegar mais longe. Escolas, bancos, guardas e meios de comunicação seguram parte do peso. Terra tomada pesa mais. */
+    span() {
+      const S = this.S; if (this._sp?.m === S.month && this._sp.n === S.blds.length) return this._sp; const k = t => S.techs[t] != null; let n = 0, f = 0, far = 0; for (const b of S.blds) { if (b.gone) continue; const w = b.t === 'farm' ? .35 : 1; n += w; far += Math.hypot(b.x - S.cx, b.y - S.cy) * w; if (b.fk) f += w; } far /= Math.max(1, n);
+      let adm = 0; for (const b of S.blds) if (b.p >= 1 && b.hp > 0) adm += b.t === 'school' ? 4 : b.t === 'bank' ? 6 : b.t === 'barracks' ? 3 : 0; const cap = 34 + S.era * 8 + Math.min(90, adm) + (k('roda') ? 5 : 0) + (k('escrita') ? 6 : 0) + (k('imprensa') ? 8 : 0) + (k('vapor') ? 10 : 0) + (k('eletricidade') ? 12 : 0) + (k('computador') ? 16 : 0) + (k('internet') ? 20 : 0), load = (n + f * 1.5) * (.72 + far / 62) / cap; return this._sp = { m: S.month, n: S.blds.length, size: Math.round(n), far, taken: f, cap, load, h: clamp((load - .72) * 1.15, 0, 1.6) };
+    },
+    burden() { return this.span().h; },
+    // Quanto uma obra encarece por ficar longe do centro
+    farCost(b) { const S = this.S, d = Math.hypot(b.x - S.cx, b.y - S.cy); return 1 + Math.max(0, d - 13) / 34 * (.45 + this.burden()); },
+    // Manutenção do que passa da conta: pontes, estradas e postos distantes
+    spanTick() { const S = this.S, p = this.span(); if (!p.h) { S.upkeep = 0; return; } const q = p.size * p.h * .028, c = S.era < 6 ? { wood: q * .6, stone: q * .8 } : { stone: q * .7, metal: q * .7 }; let v = 0; for (const r in c) { const t = Math.min(S.stock[r] * .06, c[r]); S.stock[r] -= t; v += t * S.econ.price[r]; } if (S.econ.st > 1) { const g = S.econ.gdp * .022 * p.h; S.econ.gold -= g; v += g; } S.upkeep = v; },
+
     /* ---------- ruas ----------
        Repavimentadas trecho a trecho, quando há material. Cada tile guarda o próprio piso. */
     roadTarget() { const S = this.S, p = SS.PATHS[S.path]; return 1 + (S.path !== 'classico' && S.era >= p.from ? SS.PROAD[p.look || S.path] : S.era >= 9 ? 3 : S.era >= 7 ? 2 : S.era >= 3 ? 1 : 0); },

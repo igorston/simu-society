@@ -1,7 +1,7 @@
 /* Renderizador: desenha o mundo em pixels de jogo numa tela pequena e depois amplia por um número inteiro. */
 var SS = globalThis.SS || (globalThis.SS = {});
 (() => {
-  const { T, R, hash2, vnoise, clamp, lerp, rgb, Sprites, GOVS, BLD, PATHS } = SS;
+  const { T, R, D4, hash2, vnoise, clamp, lerp, rgb, Sprites, GOVS, BLD, PATHS } = SS;
   const TS = 16, CT = 16, CP = CT * TS, PADC = 10;
   const pal = a => a.map(rgb);
   // [escuro, médio, claro, detalhe] por estação: primavera, verão, outono, inverno
@@ -154,7 +154,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const road = (x, y) => w.inb(x, y) && w.road[w.i(x, y)];
       for (let ty = Math.max(0, cy * CT); ty < Math.min(H, cy * CT + CT); ty++) for (let tx = Math.max(0, cx * CT); tx < Math.min(W, cx * CT + CT); tx++) {
         if (!road(tx, ty)) continue; const st = w.road[ty * W + tx] - 1, [rc, rd, rl] = ROAD[st], X = tx * TS - x0, Y = ty * TS - y0, L = road(tx - 1, ty), Rr = road(tx + 1, ty), U = road(tx, ty - 1), D = road(tx, ty + 1), wat = terr[ty * W + tx] <= T.SHALLOW, r = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(X + x, Y + y, ww, hh); };
-        if (wat) { const hz = L || Rr; if (hz && !(U && D)) { r(0, 3, 16, 11, '#8a5c3c'); for (let i = 0; i < 16; i += 4) r(i, 4, 3, 8, '#c09060'); r(0, 2, 16, 2, '#6b4430'); r(0, 13, 16, 2, '#5a3628'); } else { r(3, 0, 11, 16, '#8a5c3c'); for (let i = 0; i < 16; i += 4) r(4, i, 8, 3, '#c09060'); r(2, 0, 2, 16, '#6b4430'); r(13, 0, 2, 16, '#6b4430'); } continue; }
+        if (wat) { this.paintBridge(r, tx, ty, road); continue; }
         const a = st ? 2 : 3, s = 16 - 2 * a, body = (c, e) => { r(a + e, a + e, s - 2 * e, s - 2 * e, c); if (L) r(0, a + e, a + e, s - 2 * e, c); if (Rr) r(16 - a - e, a + e, a + e, s - 2 * e, c); if (U) r(a + e, 0, s - 2 * e, a + e, c); if (D) r(a + e, 16 - a - e, s - 2 * e, a + e, c); };
         body(rd, 0); body(rc, 1);
         if (st !== 2 && !LINED.has(st)) for (let k = 0; k < (st ? 7 : 4); k++) { const u = a + 1 + Math.floor(hash2(tx * 9 + k, ty, 2) * (s - 4)), v = a + 1 + Math.floor(hash2(tx, ty * 9 + k, 3) * (s - 3)); r(u, v, st ? 3 : 2, 1, k % 2 ? rl : rd); }
@@ -163,6 +163,21 @@ var SS = globalThis.SS || (globalThis.SS = {});
       this.paintWalls(ctx, cx, cy);
     }
 
+    /* Ponte: um tablado que se liga aos vizinhos de verdade. Reta, curva, junção, cruzamento e ponta têm forma própria,
+       e pontes lado a lado viram uma só, larga, sem corrimão no meio. */
+    paintBridge(r, x, y, road) {
+      const w = this.w, B = (a, b) => road(a, b) && w.terr[w.i(a, b)] <= T.SHALLOW, L = !!road(x - 1, y), R = !!road(x + 1, y), U = !!road(x, y - 1), D = !!road(x, y + 1), up = (a, b) => B(a, b) && road(a, b - 1) && road(a, b + 1), side = (a, b) => B(a, b) && road(a - 1, b) && road(a + 1, b);
+      // Sentido das tábuas: atravessadas ao caminho. Vizinha paralela segue o mesmo sentido; curva e cruzamento têm um patamar no meio.
+      const V = U && D, H = L && R, axis = V && H ? (up(x - 1, y) && up(x + 1, y) && !(side(x, y - 1) && side(x, y + 1)) ? 'v' : side(x, y - 1) && side(x, y + 1) && !(up(x - 1, y) && up(x + 1, y)) ? 'h' : '') : V ? (!(L || R) || (L && up(x - 1, y)) || (R && up(x + 1, y)) ? 'v' : '') : H ? (!(U || D) || (U && side(x, y - 1)) || (D && side(x, y + 1)) ? 'h' : '') : L || R ? (U || D ? '' : 'h') : 'v';
+      const E = '#8a5c3c', P = '#c09060', Q = '#d4a874', K = '#5a3628', M = '#7a4e34', planks = (a, b, c, d, v) => { r(a, b, c, d, E); if (v) { for (let i = b - (b % 4); i < b + d; i += 4) { const s = Math.max(i, b), e = Math.min(i + 3, b + d); if (e > s) { r(a, s, c, e - s, P); r(a, s, c, 1, Q); } } } else for (let i = a - (a % 4); i < a + c; i += 4) { const s = Math.max(i, a), e = Math.min(i + 3, a + c); if (e > s) { r(s, b, e - s, d, P); r(s, b, 1, d, Q); } } };
+      const alone = !L && !R && !U && !D, v = axis === 'v', h = axis === 'h'; r(L ? 0 : 3, 13, (R ? 16 : 13) - (L ? 0 : 3), 3, 'rgba(24,48,96,.28)'); // sombra na água
+      if (L) planks(0, 3, 3, 10, v); if (R) planks(13, 3, 3, 10, v); if (U) planks(3, 0, 10, 3, !h); if (D) planks(3, 13, 10, 3, !h); planks(3, 3, 10, 10, v || alone); if (!axis) { r(3, 3, 10, 10, E); r(4, 4, 8, 8, P); r(4, 4, 8, 1, Q); r(4, 4, 1, 8, Q); r(4, 8, 8, 1, E); r(8, 4, 1, 8, E); }
+      // Cantos preenchidos onde quatro pontes se encontram, e corrimão só do lado que dá para a água
+      const C = [[L && U && B(x - 1, y - 1), 0, 0], [R && U && B(x + 1, y - 1), 13, 0], [L && D && B(x - 1, y + 1), 0, 13], [R && D && B(x + 1, y + 1), 13, 13]]; for (const [f, a, b] of C) if (f) planks(a, b, 3, 3, v || !h); const [nw, ne, sw, se] = C.map(c => c[0]);
+      if (!U) r(3, 2, 10, 2, M); if (!D) r(3, 12, 10, 3, K); if (!L) r(2, 3, 2, 10, M); if (!R) r(12, 3, 2, 10, K);
+      if (L) { if (!nw) r(0, 2, 4, 2, M); if (!sw) r(0, 12, 4, 3, K); } if (R) { if (!ne) r(12, 2, 4, 2, M); if (!se) r(12, 12, 4, 3, K); } if (U) { if (!nw) r(2, 0, 2, 4, M); if (!ne) r(12, 0, 2, 4, K); } if (D) { if (!sw) r(2, 12, 2, 4, M); if (!se) r(12, 12, 2, 4, K); }
+      const post = (a, b) => { r(a, b, 3, 3, K); r(a, b, 2, 1, Q); }; if (!(axis && !alone && (v ? !L && !R : !U && !D))) { if (!nw) post(1, 1); if (!ne) post(12, 1); if (!sw) post(1, 12); if (!se) post(12, 12); } // postes nas quinas
+    }
     // Muro de fronteira: estacas, pedra ou concreto, conforme a época em que cada trecho subiu
     paintWalls(ctx, cx, cy) {
       const { w } = this, x0 = cx * CP, y0 = cy * CP, on = (x, y) => w.inb(x, y) && w.wall[w.i(x, y)]; for (let ty = Math.max(0, cy * CT); ty < Math.min(w.H, cy * CT + CT); ty++) for (let tx = Math.max(0, cx * CT); tx < Math.min(w.W, cx * CT + CT); tx++) {
@@ -253,12 +268,23 @@ var SS = globalThis.SS || (globalThis.SS = {});
     cleanActors(seen, views) {
       for (const id of this.actors.keys()) if (!seen.has(id)) { const a = this.actors.get(id); if (views.includes(a.sm) && !a.inside && a.sm.S.month) this.part(a.x, a.y - 10, { vy: -12, l: 2, c: '#ffffff', s: 2, type: 'soul' }); this.actors.delete(id); }
     }
+    // Água por onde um barco passa: rasa ou funda ao alcance, sem ponte por cima. A frota não vira a proa contra a margem.
+    sails(x, y) { const w = this.w; if (!w.inb(x, y)) return false; const i = w.i(x, y); return !w.road[i] && !w.bld[i] && (w.terr[i] === T.SHALLOW || (w.terr[i] === T.DEEP && !!w.sail && !!w.sail[i])); }
+    // Cada barco anda de tile em tile, sempre por água ligada. Em rio estreito segue o leito; em mar aberto, passeia perto do cais.
     updateBoats(dt) {
-      const { w, sim } = this, S = sim.S, fleet = S.boats, sea = i => w.terr[i] === T.SHALLOW || (w.terr[i] === T.DEEP && w.sail && w.sail[i]); let docks = S.blds.filter(b => b.t === 'dock' && b.p >= 1 && b.hp > 0); if (!docks.length && fleet.length && !this.boats.length) { for (let k = 0; k < 60 && !docks.length; k++) { const x = S.cx + (Math.random() * 32 | 0) - 16, y = S.cy + (Math.random() * 32 | 0) - 16; if (w.inb(x, y) && sea(w.i(x, y))) docks = [{ x, y }]; } }
-      while (docks.length && this.boats.length < Math.min(10, fleet.length)) { const b = docks[Math.floor(Math.random() * docks.length)], o = []; for (let y = -4; y < 6; y++) for (let x = -4; x < 6; x++) if (w.inb(b.x + x, b.y + y) && sea(w.i(b.x + x, b.y + y))) o.push([b.x + x, b.y + y]); if (!o.length) break; const c = o[Math.floor(Math.random() * o.length)]; this.boats.push({ x: c[0] * TS + 8, y: c[1] * TS + 8, a: Math.random() * 6.28, hx: c[0], hy: c[1] }); }
-      while (this.boats.length > fleet.length) this.boats.pop(); this.boats.forEach((b, i) => b.k = fleet[i].k);
-      for (const b of this.boats) { const nx = b.x + Math.cos(b.a) * 9 * dt, ny = b.y + Math.sin(b.a) * 6 * dt, tx = (nx + Math.sign(Math.cos(b.a)) * 10) >> 4, ty = (ny + Math.sign(Math.sin(b.a)) * 6) >> 4; if (w.inb(tx, ty) && sea(w.i(tx, ty)) && Math.hypot(tx - b.hx, ty - b.hy) < 16) { b.x = nx; b.y = ny; if (w.wrap) { const L = w.W * TS; if (nx < 0) { b.x += L; b.hx += w.W; } else if (nx >= L) { b.x -= L; b.hx -= w.W; } } b.a += (Math.random() - .5) * dt; } else b.a += 1.2 + Math.random(); }
+      const { w, sim } = this, S = sim.S, fleet = S.boats, L = w.W * TS, mod = x => w.wrap ? ((x % w.W) + w.W) % w.W : x, room = (x, y) => { let n = 0; for (const [a, b] of D4) if (this.sails(x + a, y + b)) n++; return n; };
+      if (this.boats.length < Math.min(10, fleet.length)) { const docks = S.blds.filter(b => b.t === 'dock' && b.p >= 1 && b.hp > 0), o = []; for (const b of docks.length ? docks : [{ x: S.cx, y: S.cy, far: 1 }]) { const R = b.far ? 16 : 5; for (let y = -R; y <= R + 1; y++) for (let x = -R; x <= R + 1; x++) if (this.sails(b.x + x, b.y + y) && room(b.x + x, b.y + y)) o.push([b.x + x, b.y + y]); } while (o.length && this.boats.length < Math.min(10, fleet.length)) { const c = o.splice(Math.floor(Math.random() * o.length), 1)[0]; this.boats.push({ tx: c[0], ty: c[1], x: c[0] * TS + 8, y: c[1] * TS + 8, hx: c[0], hy: c[1], dx: 0, dy: 0, right: Math.random() < .5, wait: Math.random() * 3 }); } }
+      while (this.boats.length > Math.min(10, fleet.length)) this.boats.pop(); const bad = this.boats.filter(b => b.tx == null || !this.sails(b.tx, b.ty)); if (bad.length) { this.boats = sim.vb = this.boats.filter(b => !bad.includes(b)); }
+      this.boats.forEach((b, i) => b.k = fleet[i].k);
+      for (const b of this.boats) {
+        const gx = b.tx * TS + 8, gy = b.ty * TS + 8, ex = gx - b.x, ey = gy - b.y, d = Math.hypot(ex, ey), step = [9, 11, 13, 16][b.k || 0] * dt; if (d > step) { b.x += ex / d * step; b.y += ey / d * step; if (Math.abs(ex) > 1) b.right = ex > 0; continue; } b.x = gx; b.y = gy; if (b.wait > 0) { b.wait -= dt; continue; }
+        // Próximo tile: de preferência em frente, nunca de ré se houver outra saída, e puxado de volta quando longe de casa
+        let best = null, bv = -9; const away = Math.hypot(b.tx - b.hx, b.ty - b.hy); for (const [a, c] of D4) { const x = b.tx + a, y = b.ty + c; if (!this.sails(x, y)) continue; const back = a === -b.dx && c === -b.dy && (b.dx || b.dy), home = away > 13 ? away - Math.hypot(x - b.hx, y - b.hy) : 0, busy = this.boats.some(q => q !== b && mod(q.tx) === mod(x) && q.ty === y); const q = (a === b.dx && c === b.dy ? 1.1 : 0) - (back ? 3 : 0) + home * 2.4 + Math.random() * 1.3 + room(x, y) * .12 - (busy ? 2.2 : 0); if (q > bv) { bv = q; best = [a, c, busy]; } }
+        if (!best || (best[2] && Math.random() < .7)) { b.wait = 1 + Math.random() * 2; b.dx = b.dy = 0; continue; } b.dx = best[0]; b.dy = best[1]; b.tx += b.dx; b.ty += b.dy; if (Math.random() < .05) b.wait = 1 + Math.random() * 3; if (w.wrap) { if (b.tx < 0) { b.tx += w.W; b.hx += w.W; b.x += L; } else if (b.tx >= w.W) { b.tx -= w.W; b.hx -= w.W; b.x -= L; } } // pausa de pesca
+      }
     }
+    // Em leito estreito, um barco grande ficaria em cima da margem: ali se vê uma canoa
+    hull(b) { const n = (this.sails(b.tx - 1, b.ty) ? 1 : 0) + (this.sails(b.tx + 1, b.ty) ? 1 : 0), m = (this.sails(b.tx, b.ty - 1) ? 1 : 0) + (this.sails(b.tx, b.ty + 1) ? 1 : 0); return n === 2 || (n && m) ? [0, 3, 3, 6][b.k || 0] : 0; }
     part(x, y, o) { if (this.parts.length < 700) this.parts.push({ x, y, vx: 0, vy: 0, l: 1, t: 0, c: '#fff', s: 1, ...o }); }
     burst(x, y, n, cs, sp = 40, o = {}) { for (let k = 0; k < n; k++) { const a = Math.random() * 6.28, v = Math.random() * sp; this.part(x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * .7 - sp * .3, l: .6 + Math.random(), c: cs[k % cs.length], s: 1 + (Math.random() * 3 | 0), g: 60, ...o }); } }
 
@@ -313,7 +339,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       // Brilhos na água
       b.fillStyle = 'rgba(220,246,255,.75)'; if (!mini) for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) { const i = y * w.W + wx(x); if (w.terr[i] > T.SHALLOW) continue; const h = hash2(x, y, 9), ph = (t * .35 + h * 7) % 3; if (h < .34 && ph < 1) { const l = ph < .5 ? ph * 10 : (1 - ph) * 10; b.fillRect(x * TS + (h * 40 | 0) - l / 2 - ox | 0, y * TS + 5 + (h * 20 | 0) - oy, l | 0, 1); } }
       this.drawPolit(b, ox, oy, 1);
-      for (const sm of views) for (const bt of sm.vb || []) img(this.flipIf(Sprites.boat([0, 3, 3, 6][bt.k || 0], GOVS[sm.S.gov].color), Math.cos(bt.a) < 0), bt.x - 14, bt.y - 24 + Math.sin(t * 2 + bt.hx) * 1);
+      for (const sm of views) for (const bt of sm.vb || []) this.as(sm, () => img(this.flipIf(Sprites.boat(this.hull(bt), GOVS[sm.S.gov].color), !bt.right), bt.x - 14, bt.y - 24 + Math.sin(t * 2 + bt.hx)));
       // Camada do chão: plantações e jardins
       const rows = new Map(), put = (y, f) => { let a = rows.get(y); if (!a) rows.set(y, a = []); a.push(f); };
       if (!pre) for (const sm of views) for (const bd of sm.S.blds) {

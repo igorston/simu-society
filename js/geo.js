@@ -4,9 +4,20 @@ var SS = globalThis.SS || (globalThis.SS = {});
 (() => {
   const { clamp, lerp, fbm, vnoise, hash2, Rng, World, T, R, TFERT, D4 } = SS;
 
-  World.generate = function (o) {
+  /* Corpos de terra: continente é massa grande, ilha é o resto. A régua é relativa: pelo menos 1,6% do mapa e um quarto do maior corpo.
+     land(i) diz o que é terra. Rios e lagos fazem parte do corpo em que correm; gelo sobre o mar não é terra. */
+  function split(w, land) {
+    const { W, n, wrap } = w, id = new Int32Array(n).fill(-1), all = []; for (let i = 0; i < n; i++) { if (id[i] >= 0 || !land(i)) continue; const q = [i], k = all.length; id[i] = k; for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W; for (let a = 0; a < 4; a++) { const j = a === 0 ? (x < W - 1 ? c + 1 : wrap ? c - W + 1 : -1) : a === 1 ? (x ? c - 1 : wrap ? c + W - 1 : -1) : a === 2 ? c + W : c - W; if (j >= 0 && j < n && id[j] < 0 && land(j)) { id[j] = k; q.push(j); } } } all.push({ k, n: q.length }); }
+    const top = all.reduce((a, b) => Math.max(a, b.n), 0), min = Math.max(n * .016, top * .25), big = new Set(all.filter(b => b.n >= min).map(b => b.k)); return { id, big, edge: all.filter(b => b.n > min * .78 && b.n < min * 1.3).length, conts: all.filter(b => big.has(b.k)).sort((a, b) => b.n - a.n), isles: all.filter(b => !big.has(b.k) && b.n > 2) };
+  }
+  const iced = (w, i) => w.form !== 'regional' && ((w.terr[i] === T.TUNDRA && w.temp[i] === 10) || (w.terr[i] === T.PEAK && w.temp[i] === 8)); // calota e muralha de gelo
+  World.prototype.lands = function () { if (this._ld?.v !== this.version) this._ld = { v: this.version, ...split(this, i => this.terr[i] <= T.SHALLOW ? this.fresh[i] === 1 : this.terr[i] !== T.VOID && !iced(this, i)) }; return this._ld; };
+  World.prototype.landName = function (i) { const L = this.lands(), k = L.id[i]; return k < 0 ? (iced(this, i) ? 'gelo sobre o mar' : '') : L.big.has(k) ? 'continente' : 'ilha'; };
+  // Quantos continentes cabem em cada tamanho de mapa
+  const MAXC = { 64: 4, 96: 5, 128: 6, 256: 8 }, TRIES = 14;
+  const make = function (o) {
     const opt = { ...SS.WORLD_DEFAULTS, ...o }, W = SS.WORLD_SIZES[opt.size] || 96, H = W, w = new World(W, H, opt.form), n = w.n, ball = w.wrap, flat = opt.form === 'plana', shape = opt.shape;
-    const seed = SS.hashStr(String(opt.seed)) % 1e6, rng = new Rng(seed * 7 + 11);
+    const seed = SS.hashStr(String(opt.seed)) % 1e6, tr = o._tr || 0, rng = new Rng(seed * 7 + 11 + tr * 7919), want = shape === 'continentes' && +opt.conts ? clamp(Math.round(+opt.conts), 2, MAXC[W] || 5) : 0;
     // No planeta esférico o ruído fecha a volta: a frequência cabe um número inteiro de vezes na largura
     const noise = (x, y, f, s, oct) => { if (!ball) return fbm(x * f, y * f, s, oct); const p = Math.max(2, Math.round(W * f)), g = p / W; return fbm(x * g, y * g, s, oct, p); };
     const inside = new Uint8Array(n).fill(1), R0 = W / 2 - 4; if (flat) for (let i = 0; i < n; i++) if (Math.hypot(i % W - (W - 1) / 2, (i / W | 0) - (H - 1) / 2) > R0) inside[i] = 0;
@@ -19,7 +30,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     if (shape === 'continente') pick(byC, Math.ceil(count * .4)); else if (shape === 'pangeia') pick(byC, Math.ceil(count * .72)); else if (shape === 'lagos') pick(byC, count);
     else if (shape === 'costa') pick([...plates].sort((a, b) => b.u - a.u), Math.ceil(count * .5)); else if (shape === 'arquipelago') plates.forEach((p, i) => p.land = i % 4 === 0 ? .55 : .25);
     else { // vários continentes: placas de terra longe umas das outras
-      const k = W >= 256 ? 7 : W >= 128 ? 4 : 3, l = flat ? plates.filter(p => p.c < .4) : ball ? plates.filter(p => Math.abs(p.v - .5) < .4) : plates.filter(p => Math.abs(p.u - .5) < .42 && Math.abs(p.v - .5) < .42), got = [l[Math.floor(rng.next() * l.length)] || plates[0]];
+      const k = want || (W >= 256 ? 7 : W >= 128 ? 4 : 3), l0 = flat ? plates.filter(p => p.c < .4) : ball ? plates.filter(p => Math.abs(p.v - .5) < .4) : plates.filter(p => Math.abs(p.u - .5) < .42 && Math.abs(p.v - .5) < .42), l = l0.length >= k ? l0 : [...plates].sort((a, b) => a.c - b.c).slice(0, k + 1), got = [l[Math.floor(rng.next() * l.length)] || plates[0]];
       while (got.length < Math.min(k, l.length)) { let b = null, bd = -1; for (const p of l) if (!got.includes(p)) { const d = Math.min(...got.map(q => Math.hypot(dx(p.u, q.u), p.v - q.v))); if (d > bd) { bd = d; b = p; } } got.push(b); } got.forEach(p => p.land = 1); cores = got;
     }
 
@@ -45,6 +56,8 @@ var SS = globalThis.SS || (globalThis.SS = {});
     /* 3. Nível do mar e faixas de altura, por proporção: "água 45" cobre mais ou menos 45% */
     const cells = []; for (let i = 0; i < n; i++) if (inside[i]) cells.push(elev[i]); cells.sort((a, b) => a - b);
     const sea = cells[Math.floor(clamp(opt.water / 100 * (shape === 'arquipelago' ? 1.5 : cores ? 1.2 : 1), .03, .85) * (cells.length - 1))], land = cells.filter(e => e > sea), at = q => land[Math.floor(clamp(1 - q, 0, 1) * (land.length - 1))], m = opt.mount / 100, hPeak = at(m * .045), hMount = at(m * .22), hHill = at(m * .5 + .02), low = cells[Math.floor(cells.findIndex(e => e > sea) * .62)] ?? sea, top = land[land.length - 1] || sea + 1;
+    // Pediu-se um número de continentes: confere antes de seguir. Ilha não conta. Se não deu, as placas são sorteadas de novo.
+    if (want && !o._end) { const q = split(w, i => inside[i] && elev[i] > sea), miss = Math.abs(q.conts.length - want) + q.edge * .4 /* corpo no limite entre ilha e continente: melhor sortear de novo */, best = o._best && o._best.miss <= miss ? o._best : { miss, tr }; if (miss && tr < TRIES) return make({ ...o, _tr: tr + 1, _best: best }); if (miss) return make({ ...o, _tr: best.tr, _end: 1 }); }
     const alt = i => clamp((elev[i] - sea) / Math.max(.01, top - sea), 0, 1);
 
     /* 4. Temperatura: latitude e altitude */
@@ -88,6 +101,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     cand.sort((a, b) => b[0] - a[0]); const max = { 64: 2, 96: 3, 128: 4, 256: 10 }[W] || 3; for (const [, i] of cand) { if (w.volc.length >= max) break; if (w.volc.every(j => Math.hypot(i % W - j % W, (i / W | 0) - (j / W | 0)) > W * .13 + 6)) { w.volc.push(i); w.terr[i] = T.PEAK; w.tree[i] = 0; w.res[i] = 0; } }
     return w;
   };
+  World.generate = o => make(o); World.maxConts = size => MAXC[SS.WORLD_SIZES[size] || 96] || 5;
 
   // Inunda a partir do mar (da cota mais baixa para a mais alta): cada tile aprende para onde escorre. Assim nenhum rio sobe nem morre no meio da terra.
   function rivers(w, elev, wet, sea, opt) {

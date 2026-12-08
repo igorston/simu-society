@@ -83,7 +83,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     transYear() { const S = this.S; if (!S.trans) return; const l = GOVS[S.gov].lean; for (const k in l) { const v = l[k] * 2.6 * Math.min(1, (l[k] > 0 ? 100 - S.vals0[k] : S.vals0[k]) / 60); S.vals0[k] = clamp(S.vals0[k] + v, 0, 100); S.vals[k] = clamp(S.vals[k] + v, 0, 100); } },
     // Quem demora demais numa era aprende com o que já viu: nenhum povo fica preso para sempre
     lag() { const S = this.S, n = ERA_CYCLES[S.era], c = (S.month - (S.eraStart[S.era] || 0)) / 12; return clamp(1 - Math.max(0, c - n * .7) / n, .18, 1); },
-    techCost(id) { return Math.max(1, Math.round(baseCost.call(this, id) * this.lag())); },
+    techCost(id) { return Math.max(1, Math.round(baseCost.call(this, id) * this.lag() * (1 + this.burden() * .35))); },
 
     /* ---------- aprovação ----------
        Da Era Moderna em diante, o povo julga saúde, ensino e segurança. Mas só cobra quem sabe que pode cobrar:

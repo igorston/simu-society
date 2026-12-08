@@ -65,7 +65,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     },
     mindsTick() {
       const S = this.S, rng = this.rng; for (const q of [...S.projects]) if (S.month >= q.due) this.reveal(q); for (const f of [...S.figures]) if (f.at && S.month >= f.at) this.figHour(f);
-      if (S.month >= S.ruler.until) { const old = S.ruler.n; this.newRuler(); const cat = GOVS[S.gov].cat, risky = cat === 'Monarquia' || cat === 'Autoritário' || cat === 'Teocracia'; if (risky && S.people.length > 30 && rng.chance(clamp((62 - S.stab) / 90, .02, .45))) { this.log('bad', `${old} morre sem deixar claro quem vem depois.`, S.cx, S.cy); this.beginCrisis('sucessao', 30); } else if (S.era > 0 && rng.chance(.3)) this.log('info', `${S.ruler.n} assume o lugar de ${old}.`, S.cx, S.cy); }
+      if (S.month >= S.ruler.until) { const old = S.ruler.n; this.newRuler(); const cat = GOVS[S.gov].cat, risky = cat === 'Monarquia' || cat === 'Autoritário' || cat === 'Teocracia'; if (risky && S.people.length > 30 && rng.chance(clamp((62 - S.stab) / 90 + this.burden() * .14, .02, .5))) { this.log('bad', `${old} morre sem deixar claro quem vem depois.`, S.cx, S.cy); this.beginCrisis('sucessao', 30); } else if (S.era > 0 && rng.chance(.3)) this.log('info', `${S.ruler.n} assume o lugar de ${old}.`, S.cx, S.cy); }
     },
     eventsTick() { const S = this.S, g = S.genAsk; if (g && S.month >= g.at) { S.genAsk = null; this.ask({ type: 'gen', n: g.n, ids: g.ids }); return true; } return baseEvents.call(this); },
     // Efeitos que só as portas fechadas têm

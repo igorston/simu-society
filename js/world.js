@@ -11,7 +11,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   const RES_UNIT = 4; // cada ponto de "amt" rende 4 unidades
 
   const SIZES = { pequeno: 64, medio: 96, grande: 128, gigante: 256 };
-  const DEFAULTS = { seed: 'ipê-amarelo', size: 'medio', form: 'regional', shape: 'continente', water: 45, temp: 50, rain: 50, mount: 45, trees: 55, res: 50, disasters: 50 };
+  const DEFAULTS = { seed: 'ipê-amarelo', size: 'medio', form: 'regional', shape: 'continente', conts: 0, water: 45, temp: 50, rain: 50, mount: 45, trees: 55, res: 50, disasters: 50 };
 
   class World {
     /* form: 'regional' (mapa aberto), 'esfera' (dá a volta de leste a oeste) ou 'plana' (disco cercado de vazio) */

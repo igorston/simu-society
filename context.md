@@ -16,6 +16,7 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - História: só grandes decisões, com pré-requisitos. Sandbox: poderes e controles livres. Observar: tudo automático, com câmera que segue os acontecimentos.
 
 **Mundo**
+- Quem joga escolhe quantos continentes o mundo tem. Ilhas e gelo polar não contam como continente.
 - Mapas seguem regras geográficas por semente: placas, relevo, chuva, rios. Formatos: aberto, esférico e Terra plana.
 - Rio e mar são águas diferentes. Enchente só de água doce, onde a chuva supera o escoamento, e só no trecho atingido. Tsunami só perto de falhas tectônicas, nunca global.
 - A pé só se cruza água rasa. A funda pede barcos.
@@ -39,7 +40,8 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 
 **Crises e relações**
 - Crises atingem o povo de verdade, não passam sozinhas e podem fazê-lo sumir.
-- Todo extremo tem preço: quem só conquista fica sem gestão, quem só vive em paz e enriquece é explorado.
+- Todo extremo tem preço: quem só conquista carrega um território caro, quem só vive em paz e enriquece é explorado.
+- Território grande não é uma crise. É um peso: consome mais, custa mais para manter e melhorar, evolui de forma desigual, atrasa o povo diante dos vizinhos e favorece as outras crises.
 - Nem tudo é guerra: há tensão, pactos, embargos, fronteiras fechadas, espionagem e mediação.
 - Absorver um povo traz tensão duradoura, e ele pode voltar a existir.
 - Os povos precisam ser fáceis de distinguir no mapa e do espaço.
@@ -62,7 +64,7 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 
 ## Estado atual
 
-- Todos os sistemas acima estão no jogo, cobertos por 65 testes.
+- Todos os sistemas acima estão no jogo, cobertos por 67 testes.
 - O Clã guerreiro é, de propósito, o povo mais difícil e mais lento.
 - Campanhas militares saem sozinhas, conforme a postura escolhida no conselho.
 - Há três espaços com salvamento automático e exclusão, além de baixar e abrir mundos em arquivo.
