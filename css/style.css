@@ -110,3 +110,4 @@ details > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .toast.mini { padding: 4px 8px 4px 14px; border-width: 2px; box-shadow: 0 0 0 3px var(--ink); display: flex; gap: 12px; align-items: center; opacity: .94; } .toast.mini .see { margin: 0; }
 .eye { display: flex; align-items: center; gap: 4px; } .eye .btn { min-width: 40px; min-height: 40px; padding: 2px; font-size: 24px; } .eye .idt { min-width: 190px; }
 .prc { display: grid; grid-template-columns: 86px 1fr 62px; gap: 8px; align-items: center; } .prc + .prc { margin-top: 4px; } .prc .num { text-align: right; }
+.stk { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: baseline; margin-top: 5px; } .stk small { font-size: 17px; opacity: .75; } .stk .chips { margin: 0; }

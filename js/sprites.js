@@ -50,9 +50,9 @@ var SS = globalThis.SS || (globalThis.SS = {});
 
   /* ---------- vegetação ---------- */
   const LEAF = {
-    oak: [['#2f6b3a', '#4a9444', '#78bb4e', '#b4dc6c'], ['#285f38', '#3d8440', '#5fa648', '#90c858'], ['#8a3c28', '#c0602c', '#e29038', '#f6c456'], ['#8494a8', '#b8c8d8', '#e4eef4', '#ffffff']],
-    pine: [['#1f5048', '#2f7054', '#4a9060', '#7cb46c'], ['#1c4a44', '#2a6850', '#428658', '#6ca866'], ['#22504a', '#34705a', '#508c60', '#86a866'], ['#2c5860', '#5c8890', '#c0d8e0', '#ffffff']],
-    swamp: [['#34583c', '#4f7a48', '#74985a', '#9cb870'], ['#2c5038', '#446e42', '#648a50', '#8caa64'], ['#5c5030', '#86703c', '#ac9048', '#ccb864'], ['#6c7c84', '#98a8ac', '#c8d4d8', '#eef4f4']],
+    oak: [['#2f6b3a', '#4a9444', '#78bb4e', '#b4dc6c'], ['#285f38', '#3d8440', '#5fa648', '#90c858'], ['#8a3c28', '#c0602c', '#e29038', '#f6c456'], ['#8494a8', '#b8c8d8', '#e4eef4', '#ffffff'], ['#5c4a44', '#7c665a', '#a08a78', '#c0ac98']],
+    pine: [['#1f5048', '#2f7054', '#4a9060', '#7cb46c'], ['#1c4a44', '#2a6850', '#428658', '#6ca866'], ['#22504a', '#34705a', '#508c60', '#86a866'], ['#2c5860', '#5c8890', '#c0d8e0', '#ffffff'], ['#22504a', '#386c5c', '#5c8c74', '#9cb8a0']],
+    swamp: [['#34583c', '#4f7a48', '#74985a', '#9cb870'], ['#2c5038', '#446e42', '#648a50', '#8caa64'], ['#5c5030', '#86703c', '#ac9048', '#ccb864'], ['#6c7c84', '#98a8ac', '#c8d4d8', '#eef4f4'], ['#54504a', '#706a5e', '#8c8676', '#aca694']],
   };
   function blob(p, cs, pal, seed) {
     const { width: w, height: h } = p.c;
@@ -199,10 +199,10 @@ var SS = globalThis.SS || (globalThis.SS = {});
     if (t === 'farm') {
       const soil = season === 3 ? '#9a8478' : '#8a5a3c'; p.r(1, 1, 30, 30, dk(soil, .3)).r(2, 2, 28, 28, soil);
       if (lv >= 8) { p.r(2, 4, 28, 24, '#b4dce0'); for (let x = 2; x < 30; x += 7) p.r(x, 4, 1, 24, '#f4ffff'); for (let y = 8; y < 26; y += 5) for (let x = 4; x < 28; x += 3) p.r(x, y, 2, 3, '#4ca850').d(x, y, season === 2 ? '#f0c040' : '#9cdc70'); p.r(2, 4, 28, 2, '#f4ffff').r(2, 26, 28, 2, '#7ca0a8'); return p.c; }
-      for (let y = 4; y < 30; y += 5) { p.r(2, y + 3, 28, 1, dk(soil, .25)).r(2, y, 28, 1, lt(soil, .15)); for (let x = 4; x < 29; x += 3) { const j = hash2(x, y, 3) > .5 ? 1 : 0; if (season === 0) p.r(x, y + 1, 1, 2, '#78c050'); else if (season === 1) p.r(x, y - 1 + j, 2, 4, '#4c9c44').d(x, y - 2 + j, '#94d45c'); else if (season === 2) p.r(x, y - 2 + j, 2, 5, '#d4a03c').d(x, y - 3 + j, '#f8dc78').d(x + 1, y - 2 + j, '#f8dc78'); else if (hash2(x, y, 5) > .4) p.r(x, y, 3, 1, '#f0f4f8'); } }
+      for (let y = 4; y < 30; y += 5) { p.r(2, y + 3, 28, 1, dk(soil, .25)).r(2, y, 28, 1, lt(soil, .15)); for (let x = 4; x < 29; x += 3) { const j = hash2(x, y, 3) > .5 ? 1 : 0; if (season === 5) { if (hash2(x, y, 6) > .55) p.r(x, y + 1, 1, 2, '#c8a86c'); } else if (season === 0) p.r(x, y + 1, 1, 2, '#78c050'); else if (season === 1) p.r(x, y - 1 + j, 2, 4, '#4c9c44').d(x, y - 2 + j, '#94d45c'); else if (season === 2) p.r(x, y - 2 + j, 2, 5, '#d4a03c').d(x, y - 3 + j, '#f8dc78').d(x + 1, y - 2 + j, '#f8dc78'); else if (hash2(x, y, 5) > .4) p.r(x, y, 3, 1, '#f0f4f8'); } }
     } else {
-      const gr = season === 3 ? '#e0e8f0' : season === 2 ? '#b8a850' : '#7cc058'; p.r(0, 0, 32, 32, gr); p.r(14, 0, 4, 32, '#e4cc9c').r(0, 14, 32, 4, '#e4cc9c'); p.ell(16, 16, 8, 7, '#e4cc9c').ell(16, 16, 6, 5, '#b4b0c0').ell(16, 16, 4.6, 3.6, '#5cacd8').ell(16, 15, 2, 1.5, '#c8f0fc');
-      for (const [x, y] of [[4, 4], [24, 4], [4, 23], [24, 23]]) for (let k = 0; k < 6; k++) { const a = x + k % 3 * 2 - 1, b = y + (k / 3 | 0) * 3; if (season !== 3) p.r(a, b, 2, 2, ['#f07890', '#f8d860', '#d084e0', g][(k + x) % 4]).d(a, b + 2, '#3c8440'); else p.r(a, b, 2, 2, '#fff'); }
+      const gr = season === 3 ? '#e0e8f0' : season === 2 ? '#b8a850' : season === 5 ? '#a0ac84' : '#7cc058'; p.r(0, 0, 32, 32, gr); p.r(14, 0, 4, 32, '#e4cc9c').r(0, 14, 32, 4, '#e4cc9c'); p.ell(16, 16, 8, 7, '#e4cc9c').ell(16, 16, 6, 5, '#b4b0c0').ell(16, 16, 4.6, 3.6, '#5cacd8').ell(16, 15, 2, 1.5, '#c8f0fc');
+      for (const [x, y] of [[4, 4], [24, 4], [4, 23], [24, 23]]) for (let k = 0; k < 6; k++) { const a = x + k % 3 * 2 - 1, b = y + (k / 3 | 0) * 3; if (season === 5) p.r(a, b, 2, 2, '#8c7c5c'); else if (season !== 3) p.r(a, b, 2, 2, ['#f07890', '#f8d860', '#d084e0', g][(k + x) % 4]).d(a, b + 2, '#3c8440'); else p.r(a, b, 2, 2, '#fff'); }
     }
     return p.c;
   }
@@ -377,9 +377,11 @@ var SS = globalThis.SS || (globalThis.SS = {});
     else if (era > 6) p.r(4, 10, 20, 5, '#74805c').r(4, 10, 20, 1, '#a0ac80').r(9, 6, 10, 4, '#849068').r(0, 7, 10, 2, '#5c6848').r(3, 14, 22, 4, '#34303c').r(5, 15, 2, 2, '#8c8898').r(11, 15, 2, 2, '#8c8898').r(17, 15, 2, 2, '#8c8898').r(21, 15, 2, 2, '#8c8898').r(13, 7, 3, 2, c);
     else { const h = '#9c6c48'; p.r(7, 13, 2, 5, dk(h, .3)).r(16, 13, 2, 5, dk(h, .3)).r(6, 8, 13, 5, h).r(6, 8, 13, 1, lt(h, .3)).r(3, 4, 5, 4, h).r(1, 5, 3, 3, h).d(3, 5, INK).r(19, 8, 2, 5, dk(h, .4)).r(10, 2, 5, 6, era < 4 ? '#d89848' : '#b8bccc').r(10, 7, 5, 4, c).r(11, 0, 3, 3, '#e8b484').line(1, 2, 12, 5, '#8a5c38'); if (era < 4) p.ell(23, 14, 3.5, 3.5, '#a87848').ell(23, 14, 1.5, 1.5, '#5c3c2c'); } return p.outline().c; }); }
 
+  // Telhados brancos: a neve pousa no primeiro pixel de cada coluna
+  function snowy(c) { if (c._s) return c._s; const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; const x = n.getContext('2d'); x.drawImage(c, 0, 0); const d = x.getImageData(0, 0, n.width, n.height).data; for (let i = 0; i < n.width; i++) for (let j = 0; j < n.height - 8; j++) if (d[(j * n.width + i) * 4 + 3] > 120) { if (j > 2) { x.fillStyle = '#ffffff'; x.fillRect(i, j + 1, 1, 2 + (hash2(i >> 1, 5, 9) * 2 | 0)); x.fillStyle = '#c4d8ec'; x.fillRect(i, j + 4, 1, 1); } break; } return c._s = n; }
   const Sprites = {
     tree: (k, s, se, v) => memo(`t${k}${s}${se}${v}`, () => drawTree(k, s, se, v)), res: (t, v, se) => memo(`r${t}${v}${se}`, () => drawRes(t, v, se)),
-    building, staged, ground: (t, lv, se, gov) => memo(`g${t}${lv >= 8}${se}${gov}`, () => groundBld(t, lv, se, GOVS[gov].color)), person, animal, engine, cart, graves, car, boat, flyer, ufo, volcano, rocket, flame, icon, iconURL, PAD, HMAX,
+    building, staged, ground: (t, lv, se, gov) => memo(`g${t}${lv >= 8}${se}${gov}`, () => groundBld(t, lv, se, GOVS[gov].color)), person, animal, engine, cart, graves, snowy, car, boat, flyer, ufo, volcano, rocket, flame, icon, iconURL, PAD, HMAX,
   };
   Object.assign(SS, { Sprites, mixHex: mix, dk, lt, rgb });
 })();

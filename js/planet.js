@@ -79,7 +79,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
         else if (r.st === 'comercio' && r.v > 55 && wait && rng.chance(.1)) { if (pl) { if (!queued('alianca')) h.S.dip.push({ k: 'alianca', w: b.S.tag }); } else { this.set(a, b, 'alianca'); this.news('good', `${a.S.name} e ${b.S.name} firmam uma aliança.`, a, b); } }
         else if (r.st === 'alianca' && r.v < 25) { this.set(a, b, 'comercio'); this.news('info', `Acabou a aliança entre ${a.S.name} e ${b.S.name}.`, a, b); }
         else if (r.st === 'comercio' && r.v < -12) { this.set(a, b, 'contato'); this.news('info', `${a.S.name} e ${b.S.name} fecham os mercados um ao outro.`, a, b); }
-        else if (r.st !== 'alianca' && r.v < -38 && wait && this.canMeet(a, b)) { const agg = pl ? (b.S.vals.milit / 100) * .12 : mil * .14, by = pl ? b : rng.chance(a.S.vals.milit / Math.max(1, a.S.vals.milit + b.S.vals.milit)) ? a : b; if (rng.chance(agg * this.deter(by, by === a ? b : a))) this.declare(by, by === a ? b : a, a, b); }
+        else if (r.st !== 'alianca' && r.v < -38 && wait && this.canMeet(a, b)) { const agg = pl ? (b.S.vals.milit / 100) * .12 : mil * .14, by = pl ? b : rng.chance(a.S.vals.milit / Math.max(1, a.S.vals.milit + b.S.vals.milit)) ? a : b; if (rng.chance(agg * this.deter(by, by === a ? b : a) * this.worth(by, by === a ? b : a))) this.declare(by, by === a ? b : a, a, b); }
       }
     }
     declare(by, on, a, b) { a ??= by; b ??= on; const t = by === a ? b : a; this.set(a, b, 'guerra'); this.get(a, b).v = Math.min(this.get(a, b).v, -50); this.news('bad', `${by.S.name} declara guerra a ${t.S.name}.`, by === this.host ? by : t === this.host ? t : by, by === this.host ? t : by, by === this.host || t === this.host); }
@@ -106,7 +106,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const h = this.host, b = this.byTag(p.w), N = b?.S.name || 'Um povo', r = b ? this.get(h, b) : null; if (!r) return { kind: 'Diplomacia', title: 'A embaixada voltou', text: 'Não havia mais ninguém lá para receber a mensagem.', opts: [{ t: 'Que pena', d: 'O caminho fica aberto.', do: '', l: {}, mods: {} }] };
       const lv = r.v, gift = { food: -18 - h.S.era * 6, wood: -8 - h.S.era * 4 }, stronger = this.power(h) > this.power(b) * 1.35, O = (t, d, act, l, eff = {}, need = null) => ({ t, d, do: act, l, eff, lock: [h.optLack({ eff, lean: l }), need].filter(Boolean).join('; ') || null }), rel = `relação de ${Math.round(lv)}`;
       const peace = (t, d, l) => { const o = O(t, d, 'paz', l); o.lock = null; return o; }; // até o povo mais feroz pode se cansar da guerra
-      const who = `${N} vive na ${b.eraName()}, com ${b.P()} pessoas, sob ${GOVS[b.S.gov].name.toLowerCase()}.`;
+      const who = `${N} vive na ${b.eraName()}, com ${b.folk()}, sob ${GOVS[b.S.gov].name.toLowerCase()}.`;
       const war = O('Declarar guerra', 'Não há volta fácil.', 'guerra', { milit: 1, coop: -.5 }, {}, h.S.vals.milit < 45 && lv > -30 ? 'combatividade 45 ou uma relação abaixo de −30' : null);
       const o = {
         contato: { title: 'Fumaça no horizonte', text: `Não estamos sozinhos. ${who} Eles também nos viram.`, opts: [O('Levar presentes', 'Comida e madeira, de mãos abertas.', 'presente', { coop: 1 }, gift), O('Observar e aprender', 'Como fazem fogo? O que plantam?', 'observar', { curio: 1 }, { know: 25 }), O('Mostrar as lanças', 'Para que saibam onde termina a nossa terra.', 'ameaca', { milit: 1 }), O('Evitar contato', 'Cada um no seu lado da colina.', 'fechar', { liberty: -.6, curio: -.6 })] },

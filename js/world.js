@@ -23,6 +23,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       this.fert = new Uint8Array(n); this.res = new Uint8Array(n); this.amt = new Uint8Array(n);
       this.road = new Uint8Array(n); this.poll = new Float32Array(n); this.bld = new Int32Array(n); this.soft = new Uint8Array(n);
       this.fresh = new Uint8Array(n); // 1 = rio ou lago; água sem a marca é mar
+      this.wall = new Uint8Array(n); // muro de fronteira: 1 paliçada, 2 pedra, 3 concreto
       this.volc = []; // tiles dos vulcões
       this.own = new Uint8Array(n); // povo dono de cada tile (0 = ninguém)
       this.dirty = new Set(); this.allDirty = true;
@@ -38,7 +39,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     // Gira o planeta para que a coluna x fique no meio do mapa
     recenter(x) {
       if (!this.wrap) return x; const W = this.W, to = W >> 1, d = to - x;
-      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'poll', 'fresh']) { const a = this[k], b = a.slice(); for (let y = 0; y < this.H; y++) for (let c = 0; c < W; c++) a[y * W + (((c + d) % W) + W) % W] = b[y * W + c]; }
+      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'poll', 'fresh', 'wall']) { const a = this[k], b = a.slice(); for (let y = 0; y < this.H; y++) for (let c = 0; c < W; c++) a[y * W + (((c + d) % W) + W) % W] = b[y * W + c]; }
       this.volc = this.volc.map(i => (i / W | 0) * W + (((i % W + d) % W) + W) % W); this.allDirty = true; this.version++; return to;
     }
     mark(i) { this.dirty.add(i); }
@@ -144,7 +145,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     stepCost(i, forRoad) {
       const t = this.terr[i]; if (t === T.DEEP && !forRoad && this.sail && this.sail[i]) return 1.4;
       if (t === T.DEEP || t >= T.PEAK) return -1;
-      if (this.road[i]) return forRoad ? .25 : .6;
+      if (this.road[i]) return forRoad ? .25 : .6; if (this.wall[i]) return 8;
       if (t === T.SHALLOW) return 7;
       return t === T.MOUNTAIN ? 6 : t === T.HILL ? 1.8 : t === T.SWAMP ? 2 : this.tree[i] ? 1.5 : 1;
     }
@@ -171,13 +172,13 @@ var SS = globalThis.SS || (globalThis.SS = {});
     serialize() {
       const p8 = new Uint8Array(this.n); for (let i = 0; i < this.n; i++) p8[i] = clamp(this.poll[i] * 2.55, 0, 255);
       const o = { W: this.W, H: this.H, form: this.form, volc: this.volc, poll: b64.enc(p8) };
-      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'fresh']) o[k] = b64.enc(this[k]);
+      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'fresh', 'wall']) o[k] = b64.enc(this[k]);
       return o;
     }
     static deserialize(o) {
       const w = new World(o.W, o.H, o.form); w.volc = o.volc || [];
       for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road']) { const a = b64.dec(o[k]); if (a.length !== w.n) throw new Error('Mapa corrompido'); w[k].set(a); }
-      if (o.fresh) w.fresh.set(b64.dec(o.fresh)); else w.sortWater(true);
+      if (o.wall) w.wall.set(b64.dec(o.wall)); if (o.fresh) w.fresh.set(b64.dec(o.fresh)); else w.sortWater(true);
       const p = b64.dec(o.poll); for (let i = 0; i < w.n; i++) w.poll[i] = p[i] / 2.55;
       return w;
     }

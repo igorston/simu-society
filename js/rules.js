@@ -63,6 +63,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     { tech: 'canoa', name: 'Canoa', cost: { wood: 10 }, range: 7, life: 14 }, { tech: 'vela', name: 'Barco à vela', cost: { wood: 34 }, range: 22, life: 22 },
     { tech: 'navegacao', name: 'Navio', cost: { wood: 80, metal: 12 }, range: 60, life: 30 }, { tech: 'siderurgia', name: 'Navio de aço', cost: { wood: 10, metal: 70 }, range: 400, life: 40 },
   ];
+  const PROAD = { relogio: 4, vapor: 4, diesel: 2, atomo: 5, cyber: 6, solar: 7, bio: 8, arcano: 9, apoc: 10 }; // piso de cada sociedade alternativa
   const ROAD_COST = [{ wood: .25 }, { stone: .4 }, { stone: .7 }, { stone: .5, metal: .4 }], BRIDGE_COST = { wood: 3 };
 
   /* ---------- governos ----------
@@ -99,7 +100,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   /* ---------- o que muda o caráter de um povo ----------
      Cada valor caminha devagar para um alvo: o caráter do povo somado ao jeito como ele vive hoje. */
   function influences(sim) {
-    const { S, st, n, nWork } = sim, c = st.cov, I = S.ills, N = Math.max(8, nWork), g = GOVS[S.gov].lean, sh = j => (n[j] || 0) / N, L = {}; for (const k in VALUES) L[k] = [['Governo atual', (g[k] || 0) * 12]];
+    const { S, st, n, nWork } = sim, c = st.cov, I = S.ills, N = Math.max(8, nWork), g = sim.govBlend('lean'), sh = j => (n[j] || 0) / N, L = {}; for (const k in VALUES) L[k] = [['Governo atual', (g[k] || 0) * 12]];
     const a = (k, r, v) => L[k].push([r, v]);
     a('coop', 'Desigualdade', -(Math.max(0, I.inequal - 25)) * .35); a('coop', 'Passar fome juntos', S.eff.drought || S.eff.winter ? 10 : 0); a('coop', 'Comércio', -sh('trader') * 70);
     a('liberty', 'Escolas', c.school * 10); a('liberty', 'Vigilância dos guardas', -c.guard * 9); a('liberty', 'Intolerância', -Math.max(0, I.intol - 25) * .25);
@@ -111,5 +112,5 @@ var SS = globalThis.SS || (globalThis.SS = {});
     a('birth', 'Espaço para crescer', st.pop / st.house < .8 ? 6 : -4); a('birth', 'Vida urbana', S.era > 5 ? -(S.era - 5) * 4 : 0);
     return L;
   }
-  Object.assign(SS, { MULT, fmtPop, IDEAS, IDEA_FROM, TECH_UNITS, ERA_COST, BOATS, ROAD_COST, BRIDGE_COST, lacking, influences });
+  Object.assign(SS, { MULT, fmtPop, IDEAS, IDEA_FROM, TECH_UNITS, ERA_COST, BOATS, PROAD, ROAD_COST, BRIDGE_COST, lacking, influences });
 })();

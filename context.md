@@ -28,10 +28,21 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - Sociedades alternativas têm evolução própria. Quem escolhe uma só recebe proposta de fusão que combine.
 - População em escala estatística, como em jogos de cidade: poucos bonecos representam milhões.
 
+**Decisões e governo**
+- Toda decisão tem ganhos, perdas e chance de falhar, além do apoio popular.
+- O que se decide tem que aparecer no mapa: divindade vira templo, escola vira escola, fronteira vira muro.
+- A mudança de época e de rumo é gradual. Prédios gastam material para evoluir, e a troca de governo leva alguns ciclos, não séculos.
+- Nenhum rumo pode prender um povo: sociedades ecológicas e religiosas também chegam ao espaço em tempo razoável.
+- Aprovação a partir da Era Moderna, pela tríade saúde, educação e segurança. Um povo que não conhece não cobra, e quem joga pode se valer disso com autoritarismo, censura ou religião.
+
+**Clima**
+- Cada região tem estações próprias. Neve não aparece nos trópicos, que têm chuva e seca.
+
 **Desastres e guerra**
 - O estrago segue o material: enchente leva lavoura e barro, poupa pedra.
 - Escassez prolongada leva a negociar, lutar, migrar ou definhar.
 - Guerra tem consequência visível: cerco, mortos, ruínas, refugiados, covas e balanço no fim. Há trégua entre os mesmos povos depois da paz, e ninguém segue atacando um punhado de sobreviventes.
+- Manter uma guerra é caro, e vencer rende muito: terras, espólio, tributo, saberes. Os povos pesam isso antes de lutar.
 - Qualquer povo pode fazer as pazes, por mais combativo que seja.
 
 **Caça, exército e economia**
@@ -42,7 +53,7 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 
 ## Estado atual
 
-- Todos os sistemas acima estão no jogo, cobertos por 51 testes.
+- Todos os sistemas acima estão no jogo, cobertos por 58 testes.
 - O Clã guerreiro é, de propósito, o povo mais difícil e mais lento.
 - Campanhas militares saem sozinhas, conforme a postura escolhida no conselho.
 - Há um único espaço de salvamento automático, além de baixar e abrir mundos em arquivo.

@@ -107,7 +107,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     // Campo de batalha: covas que ficam no mapa por gerações
     scar(df, from, n) { const w = this.w, d = Math.max(1, Math.hypot(from.x - df.S.cx, from.y - df.S.cy)), R = 7 + Math.sqrt(df.S.blds.length); for (let t = 0; t < 14; t++) { const x = Math.round(df.S.cx + (from.x - df.S.cx) / d * R + this.rng.int(-3, 3)), y = Math.round(df.S.cy + (from.y - df.S.cy) / d * R + this.rng.int(-3, 3)); if (!w.inb(x, y)) continue; const i = w.i(x, y); if (w.bld[i] || w.road[i] || w.terr[i] < SS.T.SAND || w.terr[i] > SS.T.HILL) continue; w.tree[i] = 0; w.mark(i); this.graves.push({ x: i % w.W, y, m: this.host.S.month, n: Math.round(n), e: df.S.era, t: df.S.tag }); if (this.graves.length > 60) this.graves.shift(); return; } },
     endWar(a, b, r) {
-      if (r.st !== 'guerra') return; const p = r.war.p0, worn = p && [a, b].some(s => s.S.people.length < p[s.S.tag] * .62); // mais de um terço do povo se foi: ninguém aguenta mais
+      if (r.st !== 'guerra') return; const p = r.war.p0, worn = p && [a, b].some(s => s.S.people.length < p[s.S.tag] * .62) || (r.war.y > 1 && [a, b].some(s => s.S.auto && s.S.tired > 62)); // mais de um terço do povo se foi: ninguém aguenta mais
       if (r.war.y > 1 && Math.min(a.S.people.length, b.S.people.length) < 14) return this.peace(a, b); /* não há glória contra um punhado de gente */ if (!(Math.abs(r.war.s) >= 4 || worn || r.war.y >= 12 || (r.war.y > 4 && this.rng.chance(.12)))) return; if (a === this.host && !a.S.auto) { if (!a.S.dip.some(d => d.k === 'paz' && d.w === b.S.tag)) a.S.dip.push({ k: 'paz', w: b.S.tag }); if (r.war.y > 18) this.peace(a, b); } else this.peace(a, b);
     },
     // Ao fim, o balanço

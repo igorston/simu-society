@@ -5,7 +5,8 @@ Simulador de sociedade em pixel art 16-bits, de 12.000 a.C. ao espaço. JavaScri
 ## Comandos
 
 ```
-node tests/sim.test.js            # testes da simulação (leva alguns minutos)
+node tests/sim.test.js            # testes da simulação (leva cerca de dez minutos)
+node tests/sim.test.js guerra     # só os testes com esse trecho no nome
 node tests/sim.test.js balance    # relatório de balanceamento por perfil de povo
 ```
 
@@ -25,9 +26,11 @@ Só faça commit e push com todos os testes passando. Encadeie com `&&`: um envi
 
 - Scripts clássicos no namespace global `SS`. A ordem de carga está no `index.html`, e a lista de arquivos no topo de `tests/sim.test.js` deve acompanhá-la (só os que não dependem do navegador).
 - `World` guarda as camadas do mapa; `Sim` é um povo, com todo o estado serializável em `S`; `Planet` reúne vários `Sim` no mesmo `World`. `planet.host` é o povo do jogador e marca o relógio.
-- `events.js`, `faith.js`, `hunt.js`, `army.js`, `economy.js` e `watch.js` estendem `Sim.prototype` e `Planet.prototype`. Vários embrulham o mesmo método (`applyEff`, `eventsTick`, `peace`, `drop`), então a ordem de carga importa.
+- `events.js`, `faith.js`, `hunt.js`, `army.js`, `economy.js`, `realm.js`, `polity.js` e `watch.js` estendem `Sim.prototype` e `Planet.prototype`. Vários embrulham o mesmo método (`applyEff`, `eventsTick`, `peace`, `drop`), então a ordem de carga importa.
 - A simulação não conhece a tela: emite eventos (`log`, `fx`, `quiet`, `dip`, `decision`, `econ`, `host`...) que `main.js` e `render.js` escutam.
 - Decisões passam por `ask()` → `decision()` → `choose(i)`. `decision()` pode ser chamada várias vezes para a mesma pergunta: sorteios devem ser guardados em `S.pending`.
+- `polity.js` embrulha `decision`, `choose` e `applyEff`: calcula `odds`, sorteia o resultado e troca o efeito por `failEff` quando falha. Por isso carrega depois de todos os arquivos que criam dilemas ou tratam efeitos. Nos testes, `sim.luck = 1` ou `0` força sucesso ou fracasso.
+- Cada construção guarda a própria época (`lv`), estilo (`sty`), bandeira (`gv`), nome (`nm`) e reforma (`up`). Nunca mude a cidade inteira de uma vez. `w.road` guarda o piso de cada trecho (estilo + 1), e `w.wall`, o tipo de muro.
 - `S.people` são unidades da simulação, não pessoas. Para exibir, use `sim.people(n)`, `sim.P(n)`, `sim.toll(n)` ou `sim.money(v)`, que aplicam `S.mult`.
 - Sorteios da simulação usam `this.rng`, nunca `Math.random()`: a mesma semente repete a história nos testes. `Math.random()` só no desenho e na interface.
 
@@ -40,8 +43,10 @@ Só faça commit e push com todos os testes passando. Encadeie com `&&`: um envi
 | Pré-requisitos, custos, escala da população | `js/rules.js` |
 | Fauna, tropas, posturas, saberes de caça e guerra | `js/branches.js` |
 | Etapas da economia, rumos, motivos de guerra | `js/economy.js` |
+| Que construção cada decisão funda | `WORKS` em `js/realm.js` |
+| Estações, colheita e chuva por região | `js/climate.js` |
 
-Uma construção nova pede: entrada em `BLD`, descoberta com `unlock`, desejo em `chooseGoal`, material em `matOf`, sprite em `TYPE` (`sprites.js`) e, se for o caso, regra em `findSpot`. Um efeito novo de decisão (`eff`) pede tratamento em `applyEff` e etiqueta em `effChips` (`ui.js`).
+Uma construção nova pede: entrada em `BLD`, descoberta com `unlock`, desejo em `chooseGoal`, material em `matOf`, sprite em `TYPE` (`sprites.js`) e, se for o caso, regra em `findSpot`. Um efeito novo de decisão (`eff`) pede tratamento em `applyEff` e etiqueta em `effChips` (`ui.js`). Um dilema novo deve ter ganho e custo em cada opção; o que faltar é completado em `polity.js`.
 
 ## Cuidados
 
