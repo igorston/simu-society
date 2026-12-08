@@ -1,6 +1,6 @@
 # Contexto do projeto
 
-O que o Simu Society quer ser, o que já foi decidido e por quê. Para o funcionamento de cada sistema, veja o [README.md](README.md). Para trabalhar no código, veja o [CLAUDE.md](CLAUDE.md).
+O que o Tiny Globe (antes, Simu Society) quer ser, o que já foi decidido e por quê. Para o funcionamento de cada sistema, veja o [README.md](README.md). Para trabalhar no código, veja o [CLAUDE.md](CLAUDE.md).
 
 ## A ideia
 
@@ -17,7 +17,7 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 
 **Mundo**
 - Mapas seguem regras geográficas por semente: placas, relevo, chuva, rios. Formatos: aberto, esférico e Terra plana.
-- Rio e mar são águas diferentes. Enchente só de água doce; do mar vem tsunami.
+- Rio e mar são águas diferentes. Enchente só de água doce, onde a chuva supera o escoamento, e só no trecho atingido. Tsunami só perto de falhas tectônicas, nunca global.
 - A pé só se cruza água rasa. A funda pede barcos.
 - Erupções só acontecem em vulcões que existem no mapa. Os distantes mudam a paisagem sem aviso.
 
@@ -29,11 +29,20 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - População em escala estatística, como em jogos de cidade: poucos bonecos representam milhões.
 
 **Decisões e governo**
-- Toda decisão tem ganhos, perdas e chance de falhar, além do apoio popular.
+- Toda decisão tem ganhos, perdas e chance de falhar, além do apoio popular. Falhar é não implementar: paga-se o custo, o tempo passa e a evolução atrasa.
+- Deixar uma figura falar é um risco que quem joga assume, não uma troca certa de governo ou de fé.
+- Gênios trazem propostas de desfecho escondido, e algumas prejudicam.
 - O que se decide tem que aparecer no mapa: divindade vira templo, escola vira escola, fronteira vira muro.
 - A mudança de época e de rumo é gradual. Prédios gastam material para evoluir, e a troca de governo leva alguns ciclos, não séculos.
 - Nenhum rumo pode prender um povo: sociedades ecológicas e religiosas também chegam ao espaço em tempo razoável.
 - Aprovação a partir da Era Moderna, pela tríade saúde, educação e segurança. Um povo que não conhece não cobra, e quem joga pode se valer disso com autoritarismo, censura ou religião.
+
+**Crises e relações**
+- Crises atingem o povo de verdade, não passam sozinhas e podem fazê-lo sumir.
+- Todo extremo tem preço: quem só conquista fica sem gestão, quem só vive em paz e enriquece é explorado.
+- Nem tudo é guerra: há tensão, pactos, embargos, fronteiras fechadas, espionagem e mediação.
+- Absorver um povo traz tensão duradoura, e ele pode voltar a existir.
+- Os povos precisam ser fáceis de distinguir no mapa e do espaço.
 
 **Clima**
 - Cada região tem estações próprias. Neve não aparece nos trópicos, que têm chuva e seca.
@@ -53,10 +62,10 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 
 ## Estado atual
 
-- Todos os sistemas acima estão no jogo, cobertos por 58 testes.
+- Todos os sistemas acima estão no jogo, cobertos por 65 testes.
 - O Clã guerreiro é, de propósito, o povo mais difícil e mais lento.
 - Campanhas militares saem sozinhas, conforme a postura escolhida no conselho.
-- Há um único espaço de salvamento automático, além de baixar e abrir mundos em arquivo.
+- Há três espaços com salvamento automático e exclusão, além de baixar e abrir mundos em arquivo.
 
 ## Ideias ainda não decididas
 

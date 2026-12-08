@@ -2,7 +2,7 @@
 var SS = globalThis.SS || (globalThis.SS = {});
 (() => {
   const { clamp, World, Sim, Renderer, Sound, Sprites, UI, VALUES, PRESETS, PEOPLES, T, R, esc, TS } = SS, { $, ic } = UI;
-  const view = $('#view'), rd = new Renderer(view), snd = new Sound(), KEY = 'simusociety.save';
+  const view = $('#view'), rd = new Renderer(view), snd = new Sound(), Saves = SS.Saves;
   const G = { mode: 'title', speed: 1, prev: 1, sim: null, world: null, acc: 0, panel: null, aim: null, hover: null, setup: null, dirty: false };
   if (document.fonts) document.fonts.load('16px Jersey');
 
@@ -17,24 +17,41 @@ var SS = globalThis.SS || (globalThis.SS = {});
   function confirmBox(title, text, yes, f) { confirmYes = f; modal(`<div class="win dlg nar" role="dialog" aria-modal="true"><header><h1>${title}</h1></header><div class="in"><p>${text}</p><div class="row"><button class="btn pri" data-act="yes">${yes}</button><button class="btn" data-act="no">Cancelar</button></div></div></div>`); }
 
   /* ---------- salvar ---------- */
-  const store = { get() { try { return localStorage.getItem(KEY); } catch { return null; } }, set(v) { try { localStorage.setItem(KEY, v); return true; } catch { return false; } } };
-  function save(loud) { if (G.mode !== 'play' || !G.sim) return; const ok = store.set(G.sim.serialize()); if (loud || !ok) toast(ok ? 'good' : 'bad', '', ok ? 'Mundo salvo neste navegador.' : 'Não consegui salvar neste navegador. Use “Baixar este mundo” no menu.'); }
+  // G.slot é o espaço do mundo aberto. Salva sozinho a cada cinco ciclos, a cada minuto e meio, ao sair e ao trocar de aba.
+  function thumb() { try { const w = G.sim.w, a = document.createElement('canvas'), b = document.createElement('canvas'); a.width = w.W; a.height = w.H; b.width = b.height = 88; rd.minimap(a.getContext('2d'), G.sim.S, true); const x = b.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(a, 0, 0, 88, 88); return b.toDataURL(); } catch { return ''; } }
+  let saving = null, warned = false;
+  async function save(loud) {
+    if (G.mode !== 'play' || !G.sim) return; if (G.slot == null) { if (loud) pickSlot('Onde guardar este mundo?', i => { G.slot = i; save(true); }); return; } const i = G.slot, text = G.sim.serialize(), m = Saves.brief(G.sim, thumb()); G.savedAt = performance.now(); await saving; saving = Saves.put(i, text, m); const ok = await saving; saving = null; if (ok) warned = false;
+    if (loud || (!ok && !warned)) { warned = !ok; toast(ok ? 'good' : 'bad', '', ok ? `Mundo salvo no espaço ${i + 1}.` : 'Não consegui salvar neste navegador. Use “Baixar este mundo” no menu.'); }
+  }
+  async function loadSlot(i) { try { const t = await Saves.get(i); if (!t) throw 0; const s = Sim.load(t); closeModal(); play(s, i); } catch { toast('bad', 'O mundo salvo não abriu', 'O arquivo parece danificado.'); } }
+  const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'agora há pouco' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : new Date(t).toLocaleDateString('pt-BR'); };
+  let slotUse = null;
+  // use = função que recebe o espaço escolhido (para guardar um mundo novo); sem ela, a lista serve para abrir e excluir
+  function slots(title, use) {
+    slotUse = use || null; const on = G.mode === 'play' ? G.slot : null; modal(`<div class="win dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><header><h1 id="dt">${title}</h1></header><div class="in">${use ? '<p>Os três espaços estão ocupados. O mundo do espaço escolhido será substituído.</p>' : ''}<div class="slots">${Saves.list().map((m, i) => `<div class="slot ${m ? '' : 'void'}">${m ? `${m.thumb ? `<img src="${m.thumb}" alt="">` : '<span class="nothumb"></span>'}<div><small class="mut">Espaço ${i + 1}${on === i ? ', aberto agora' : ''}</small><h3>${esc(m.name)}</h3><p>${esc(m.era)}<br>${esc(m.date)} · ${esc(m.pop)} ${/milh/.test(m.pop) ? 'de ' : ''}pessoas</p><p class="mut">${m.mode}, ${m.povos} ${m.povos > 1 ? 'povos' : 'povo'}${m.over ? ', extinto' : ''}. Salvo ${ago(m.at)}.</p></div>` : `<span class="nothumb"></span><div><small class="mut">Espaço ${i + 1}</small><h3>Livre</h3><p class="mut">Nenhum mundo guardado aqui.</p></div>`}<div class="row wrap">${use ? `<button class="btn pri" data-use="${i}">${m ? 'Substituir' : 'Usar este'}</button>` : m ? `<button class="btn pri" data-load="${i}" ${on === i ? 'disabled' : ''}>Continuar</button><button class="btn" data-down="${i}">Baixar</button><button class="btn" data-del="${i}" ${on === i ? 'disabled title="Volte ao título para excluir o mundo aberto"' : ''}>Excluir</button>` : on == null ? '<button class="btn" data-act="new">Novo mundo</button>' : ''}</div></div>`).join('')}</div><button class="btn" data-act="no">${use ? 'Cancelar' : 'Voltar'}</button></div></div>`);
+  }
+  // Primeiro espaço livre; com todos ocupados, pergunta
+  function pickSlot(title, f) { const i = Saves.free(); if (i >= 0) f(i); else slots(title, f); }
   function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
   const slug = s => s.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase();
   let fileMode = 'save';
   $('#file').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { const t = await f.text(); if (fileMode === 'map') { const o = JSON.parse(t); if (!o.map) throw new Error('Este arquivo não é um mapa do Simu Society.'); G.setup.opts = { ...SS.WORLD_DEFAULTS, ...o.opts }; setWorld(World.deserialize(o.map)); G.setup.edited = true; drawSetup(); } else play(Sim.load(t)); }
+    try { const t = await f.text(); if (fileMode === 'map') { const o = JSON.parse(t); if (!o.map) throw new Error('Este arquivo não é um mapa do Tiny Globe.'); G.setup.opts = { ...SS.WORLD_DEFAULTS, ...o.opts }; setWorld(World.deserialize(o.map)); G.setup.edited = true; drawSetup(); } else { const sim = Sim.load(t); pickSlot('Onde guardar o mundo aberto?', i => { play(sim, i); save(); }); } }
     catch (err) { toast('bad', 'Não deu para abrir', esc(err instanceof SyntaxError ? 'O arquivo não é um JSON válido.' : err.message)); }
   };
 
   /* ---------- título ---------- */
   function title() {
-    G.mode = 'title'; rd.orbit = false; shiftView(false); G.setup = null; G.aim = null; closeModal(); for (const i of ['#hud', '#setup', '#aim']) $(i).hidden = true; $('#toasts').innerHTML = '';
+    G.mode = 'title'; rd.names = false; rd.orbit = false; $('#legend').hidden = true; shiftView(false); G.setup = null; G.aim = null; closeModal(); for (const i of ['#hud', '#setup', '#aim']) $(i).hidden = true; $('#toasts').innerHTML = '';
     const seed = 'demo' + Math.floor(Math.random() * 1e6), w = World.generate({ ...SS.WORLD_DEFAULTS, seed, size: 'pequeno', water: 35 }), sim = new Sim(w, { seed, site: w.bestSite(), auto: true, disasters: 0, vals: PRESETS[0].vals });
     for (let i = 0; i < 48 * (25 + Math.random() * 110); i++) sim.tick(); G.sim = sim; G.world = w; rd.setWorld(w, sim); rd.hour = 8; rd.cam.z = Math.max(2, Math.round(view.width / 560)); rd.cam.x = sim.S.cx * TS + 16; rd.cam.y = sim.S.cy * TS + 16; G.speed = 1;
-    $('#title').innerHTML = `<h1 class="logo">Simu<br>Society</h1><p class="tag">Crie um mundo, escolha um povo e observe a história acontecer, da primeira fogueira até as estrelas.</p><div class="menu">${store.get() ? '<button class="btn pri" data-act="continue">Continuar</button>' : ''}<button class="btn ${store.get() ? '' : 'pri'}" data-act="new">Novo mundo</button><button class="btn" data-act="import">Abrir arquivo</button></div>`;
+    drawTitle();
     $('#title').hidden = false;
+  }
+  function drawTitle() {
+    $('#title').innerHTML = `<h1 class="logo">Tiny<br>Globe</h1><p class="tag">Crie um mundo, escolha um povo e observe a história acontecer, da primeira fogueira até as estrelas.</p><div class="menu">${Saves.has() ? `<button class="btn pri" data-act="continue">Continuar<small>${esc(Saves.list()[Saves.last()].name)}</small></button><button class="btn" data-act="slots">Mundos salvos</button>` : ''}<button class="btn ${Saves.has() ? '' : 'pri'}" data-act="new">Novo mundo</button><button class="btn" data-act="import">Abrir arquivo</button></div>`;
   }
 
   /* ---------- criação ---------- */
@@ -45,16 +62,16 @@ var SS = globalThis.SS || (globalThis.SS = {});
     modal(`<div class="win dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><header><h1 id="dt">Como você quer jogar?</h1></header><div class="in"><div class="opts n3"><button class="opt" data-mode="historia"><span class="row">${ic('book')}<h3>História</h3></span><p>Você cria o mundo e o povo, e participa só das grandes decisões. Cada caminho pede que a sociedade tenha vivido certas coisas. Nenhuma partida se repete.</p></button><button class="opt" data-mode="sandbox"><span class="row">${ic('hand')}<h3>Sandbox</h3></span><p>Brinque de deus: pinte o mapa, use poderes e desastres, mude os números do povo e imponha qualquer caminho.</p></button><button class="opt" data-mode="observar"><span class="row">${ic('eye')}<h3>Observar</h3></span><p>Crie o mundo e só assista. Todos os povos decidem sozinhos, e você acompanha quem quiser ou deixa a câmera seguir a história.</p></button></div><button class="btn" data-act="no">Voltar</button></div></div>`);
   }
   function setup(free = G.setup?.free ?? false, watch = false) {
-    G.mode = 'setup'; rd.orbit = false; G.sim = null; closeModal(); $('#title').hidden = true; $('#hud').hidden = true; $('#toasts').innerHTML = '';
+    G.mode = 'setup'; rd.names = false; $('#legend').hidden = true; rd.orbit = false; G.sim = null; closeModal(); $('#title').hidden = true; $('#hud').hidden = true; $('#toasts').innerHTML = '';
     G.setup = { free, watch, povos: null, step: 0, opts: { ...SS.WORLD_DEFAULTS, seed: newSeed() }, name: rs(PEOPLES), vals: { ...PRESETS[0].vals }, tend: { ...PRESETS[0].tend }, preset: 0, pop: 12, auto: false, brush: null, size: 2, undo: [], site: null, edited: false };
     setWorld(World.generate(G.setup.opts)); rd.hour = 10; fit(); $('#setup').hidden = false; drawSetup();
   }
   function fit() { rd.fitMap(); shiftView(true); }
   // Na criação, o centro da vista foge do painel
   function shiftView(on) { const wide = view.clientWidth > 820; rd.shiftX = on && wide ? -205 * rd.dpr : 0; rd.shiftY = on && !wide ? -view.clientHeight * .27 * rd.dpr : 0; }
-  const snap = () => { const w = G.world; return { W: w.W, form: w.form, l: ['terr', 'tree', 'fert', 'res', 'amt', 'temp', 'fresh'].map(k => w[k].slice()), opts: { ...G.setup.opts } }; };
+  const snap = () => { const w = G.world; return { W: w.W, form: w.form, l: ['terr', 'tree', 'fert', 'res', 'amt', 'temp', 'fresh', 'fault'].map(k => w[k].slice()), opts: { ...G.setup.opts } }; };
   function pushUndo() { const u = G.setup.undo; u.push(snap()); if (u.length > 15) u.shift(); }
-  function undo() { const s = G.setup.undo.pop(); if (!s) return; const w = new World(s.W, s.W, s.form); ['terr', 'tree', 'fert', 'res', 'amt', 'temp', 'fresh'].forEach((k, i) => w[k].set(s.l[i])); const same = G.world.W === s.W && G.world.form === s.form; G.setup.opts = s.opts; setWorld(w); if (!same) fit(); drawSetup(); }
+  function undo() { const s = G.setup.undo.pop(); if (!s) return; const w = new World(s.W, s.W, s.form); ['terr', 'tree', 'fert', 'res', 'amt', 'temp', 'fresh', 'fault'].forEach((k, i) => w[k].set(s.l[i])); const same = G.world.W === s.W && G.world.form === s.form; G.setup.opts = s.opts; setWorld(w); if (!same) fit(); drawSetup(); }
   let genT; function regen() { clearTimeout(genT); genT = setTimeout(() => { if (G.mode !== 'setup') return; const s = G.setup, W0 = G.world.W, F0 = G.world.form; if (s.edited) { pushUndo(); s.edited = false; toast('', '', 'Mapa refeito. “Desfazer” traz suas edições de volta.'); } setWorld(World.generate(s.opts)); if (G.world.W !== W0 || G.world.form !== F0) fit(); const u = $('[data-act=undo]'); if (u) u.disabled = !s.undo.length; const q = $('[data-sl=povos]'); if (q) { const m = SS.Planet.count(G.world), v = Math.min(s.povos ?? m, m); q.max = m; q.value = v; q.style.setProperty('--v', (m > 1 ? (v - 1) / (m - 1) * 100 : 100) + '%'); $('[data-out=povos]').textContent = v; $('[data-max]').textContent = `Máximo deste mapa: ${m}`; } }, 130); }
   function drawSetup() {
     const s = G.setup, o = s.opts, seg = (k, list) => `<div class="seg">${list.map(([v, t]) => `<button class="btn sm" data-seg="${k}" data-v="${v}" aria-pressed="${o[k] === v}">${t}</button>`).join('')}</div>`, sl = (k, n, a, b) => UI.slider('w.' + k, n, o[k], a, b); let h;
@@ -73,30 +90,36 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (kind === 'terr') { w.setTerr(q, v); if (v === T.TUNDRA) w.temp[q] = Math.min(w.temp[q], 40); } else if (kind === 'tree') { if (land && !w.res[q] && Math.random() < .85) w.tree[q] = 2 + (Math.random() * 2 | 0); } else if (kind === 'clear') { w.tree[q] = 0; w.res[q] = 0; } else if (w.terr[q] > T.SHALLOW && w.terr[q] < T.PEAK && (r === 0 || Math.random() < .25)) { w.res[q] = v; w.amt[q] = 170; w.tree[q] = 0; }
     }
   }
-  function startGame() { const s = G.setup, w = G.world; clearTimeout(genT); if (s.watch) { const p = rs(PRESETS); s.site = w.bestSite(new SS.Rng(Math.random() * 1e9)); if (!s.site) return toast('bad', '', 'Não há terra firme suficiente neste mapa.'); s.vals = { ...p.vals }; s.tend = { ...p.tend }; } if (s.edited) w.sortWater(true); if (s.edited || !w.herds) w.spawnHerds(s.opts.seed); rd.sel = null; G.last = { map: w.serialize(), s }; // A semente define o mapa. A história tem um sorteio próprio, e no modo História o povo nasce com pequenas diferenças.
+  // O espaço é escolhido antes de o mundo nascer: cancelar não perde nada
+  function startGame() { pickSlot('Onde guardar o novo mundo?', i => { closeModal(); begin(i); }); }
+  function begin(slot) { const s = G.setup, w = G.world; clearTimeout(genT); if (s.watch) { const p = rs(PRESETS); s.site = w.bestSite(new SS.Rng(Math.random() * 1e9)); if (!s.site) return toast('bad', '', 'Não há terra firme suficiente neste mapa.'); s.vals = { ...p.vals }; s.tend = { ...p.tend }; } if (s.edited) w.sortWater(true); if (s.edited || !w.herds) w.spawnHerds(s.opts.seed); rd.sel = null; G.last = { map: w.serialize(), s }; // A semente define o mapa. A história tem um sorteio próprio, e no modo História o povo nasce com pequenas diferenças.
     const vary = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, s.free ? v : clamp(Math.round(v + (Math.random() - .5) * 10), 0, 100)]));
-    const sim = new Sim(w, { name: s.name.trim() || 'Povo sem nome', free: s.free, watch: s.watch, seed: s.opts.seed + s.name + Math.random(), site: s.site, vals: vary(s.vals), tend: vary(s.tend), pop: s.pop, auto: s.auto, disasters: s.opts.disasters, worldOpts: { ...s.opts } }); SS.Planet.populate(sim, s.povos ?? undefined); play(sim); save(); }
+    const sim = new Sim(w, { name: s.name.trim() || 'Povo sem nome', free: s.free, watch: s.watch, seed: s.opts.seed + s.name + Math.random(), site: s.site, vals: vary(s.vals), tend: vary(s.tend), pop: s.pop, auto: s.auto, disasters: s.opts.disasters, worldOpts: { ...s.opts } }); SS.Planet.populate(sim, s.povos ?? undefined); play(sim, slot); save(); }
 
+  // Cores dos povos: nenhuma, suave ou mapa político, com a legenda ao lado
+  function setPolit(v) { rd.polit = v; rd.farStale = true; rd.orbT = -9; drawLegend(true); }
+  let legT = ''; function drawLegend(force) { const el = $('#legend'), pl = G.sim?.planet, on = G.mode === 'play' && pl && (rd.polit > 1 || rd.orbit); el.hidden = !on; document.querySelector('.mbt [data-polit]')?.setAttribute('data-polit', (rd.polit + 1) % 3); if (!on) { legT = ''; return; } const h = `<h3>Povos</h3>${pl.sims.filter(s => pl.sees(s)).sort((a, b) => b.people() - a.people()).map(s => `<button data-go="${s.S.cx},${s.S.cy}"><span class="dot" style="background:${s.S.color}"></span>${esc(s.S.name)}<small class="num">${s.P()}</small></button>`).join('')}${pl.sims.some(s => !pl.sees(s)) ? '<p class="mut">Há terras de povos que ainda não conhecemos.</p>' : ''}`; if (force || h !== legT) el.innerHTML = legT = h; }
   function toggleOrbit() { if (rd.orbit) { rd.leaveOrbit(); if (G.mode === 'setup') fit(); } else if (!rd.enterOrbit()) toast('', '', 'Este mundo é um mapa aberto. Crie um planeta esférico ou uma Terra plana para ver do espaço.'); else if (rd.sel) rd.sel.follow = false; if (G.mode === 'setup') drawSetup(); }
 
   /* ---------- partida ---------- */
-  function play(sim) {
+  function play(sim, slot = null) {
+    G.slot = slot; G.savedAt = performance.now();
     G.mode = 'play'; G.sim = G.eye = sim; G.tour = !!sim.S.watch; G.tourT = 0; G.world = sim.w; G.setup = null; G.speed = 1; G.acc = 0; G.panel = null; G.aim = null; closeModal(); $('#title').hidden = $('#setup').hidden = true; $('#hud').hidden = false; $('#panel').hidden = $('#inspect').hidden = $('#aim').hidden = true; $('#chron').innerHTML = ''; view.classList.remove('paint', 'aim');
-    rd.orbit = false; shiftView(false); rd.setWorld(sim.w, sim); rd.hour = 8; rd.cam.z = view.clientWidth > 820 ? Math.max(2, Math.round(view.width / 640)) : 2 * Math.ceil(rd.dpr / 1.5); rd.cam.x = sim.S.cx * TS + 16; rd.cam.y = sim.S.cy * TS + 16;
+    rd.names = true; rd.orbit = false; shiftView(false); rd.setWorld(sim.w, sim); rd.hour = 8; rd.cam.z = view.clientWidth > 820 ? Math.max(2, Math.round(view.width / 640)) : 2 * Math.ceil(rd.dpr / 1.5); rd.cam.x = sim.S.cx * TS + 16; rd.cam.y = sim.S.cy * TS + 16;
     if (sim.S.watch) for (const s of sim.planet ? sim.planet.sims : [sim]) s.on((t, d) => onWatch(s, t, d)); else sim.on(onSim); for (const e of sim.S.log.slice(-2)) chron(e); snd.era = sim.S.era; snd.path = rd.look;
     drawTools(); G.dirty = true;
     if (sim.S.pending) ask(); else if (sim.S.over === 'extinto') modal(UI.ending(sim, false));
   }
   // A economia só ganha um painel quando passa a existir
-  function drawTools() { const S = eye().S, key = `${S.free}${S.econ.st > 0}`; if ($('#tools').dataset.key === key && $('#tools').firstChild) return; $('#tools').dataset.key = key; $('#tools').innerHTML = Object.keys(UI.PNAME).filter(k => (k !== 'powers' || S.free) && (k !== 'econ' || S.econ.st > 0)).map(k => `<button class="btn" data-open="${k}" aria-label="${UI.PNAME[k]}">${ic(UI.PICON[k])}<span>${UI.PNAME[k]}</span></button>`).join(''); for (const b of document.querySelectorAll('#tools .btn')) b.setAttribute('aria-pressed', b.dataset.open === G.panel); }
+  function drawTools() { const S = eye().S, key = `${S.free}${S.econ.st > 0}${S.crises.length > 0}`; if ($('#tools').dataset.key === key && $('#tools').firstChild) return; $('#tools').dataset.key = key; $('#tools').innerHTML = Object.keys(UI.PNAME).filter(k => (k !== 'powers' || S.free) && (k !== 'econ' || S.econ.st > 0) && (k !== 'crisis' || S.crises.length)).map(k => `<button class="btn" data-open="${k}" aria-label="${UI.PNAME[k]}">${ic(UI.PICON[k])}<span>${UI.PNAME[k]}</span></button>`).join(''); for (const b of document.querySelectorAll('#tools .btn')) b.setAttribute('aria-pressed', b.dataset.open === G.panel); }
   /* ---------- observar ---------- */
-  function setEye(s, go = true) { if (!s || !s.S.people.length) return; G.eye = s; rd.sim = s; G.dirty = true; if (rd.sel) rd.sel = null; snd.era = s.S.era; snd.path = rd.look; drawTools(); if (G.panel === 'econ' && !s.S.econ.st) G.panel = null; drawPanel(true); drawInspect(); if (go) rd.focus(s.S.cx, s.S.cy); }
+  function setEye(s, go = true) { if (!s || !s.S.people.length) return; G.eye = s; rd.sim = s; G.dirty = true; if (rd.sel) rd.sel = null; snd.era = s.S.era; snd.path = rd.look; drawTools(); if ((G.panel === 'econ' && !s.S.econ.st) || (G.panel === 'crisis' && !s.S.crises.length)) G.panel = null; drawPanel(true); drawInspect(); if (go) rd.focus(s.S.cx, s.S.cy); }
   function stepEye(k) { const l = G.sim.planet?.sims || [G.sim]; setEye(l[(l.indexOf(eye()) + k + l.length) % l.length]); G.tourT = 0; }
   // Cada povo fala; a tela mostra o que se acompanha e as notícias do mundo
   function onWatch(s, t, d) {
-    if (G.mode !== 'play') return; if (t === 'host') { G.sim = d.to; if (!G.eye || G.eye === s) setEye(d.to, false); toast('bad', '', `${esc(s.S.name)} não existe mais. A história segue com os outros.`, 6000); return; } if (t === 'decision') return; const host = s === G.sim, me = s === eye(), lone = !(G.sim.planet?.guests.length);
+    if (G.mode !== 'play') return; if (t === 'host') { G.sim = d.to; if (!G.eye || G.eye === s) setEye(d.to, false); toast('bad', '', `${esc(s.S.name)} não existe mais. A história segue com os outros.`, 6000); return; } if (t === 'people') { d.s.on((q, e) => onWatch(d.s, q, e)); return; } if (t === 'decision') return; const host = s === G.sim, me = s === eye(), lone = !(G.sim.planet?.guests.length);
     if (t === 'year') { if (host && s.S.month % 60 === 0) save(); return; } if (t === 'over') { if (host && lone) onSim(t, d); return; } if (t === 'quiet') { if (!d.src || d.src !== eye().S.tag) rd.event(t, d); return; } if (t === 'launch') { rd.event(t, d); toast('era', `${esc(s.S.name)} parte para as estrelas`, 'Da fogueira ao céu. Os outros olham para cima.', 9000); return; }
-    if (G.tour && G.tourT > 10 && (t === 'fx' || t === 'era' || t === 'path' || t === 'econ') && s.S.people.length && s !== eye()) { G.tourT = 0; setEye(s, false); rd.focus(d.x ?? s.S.cx, d.y ?? s.S.cy); onSim(t, d); return; }
+    if (G.tour && G.tourT > 10 && (t === 'fx' || t === 'era' || t === 'path' || t === 'econ' || t === 'crisis') && s.S.people.length && s !== eye()) { G.tourT = 0; setEye(s, false); rd.focus(d.x ?? s.S.cx, d.y ?? s.S.cy); onSim(t, d); return; }
     if (me) { if (t === 'log' || t !== 'dip' || host) onSim(t, d); } else if (host && t === 'log' && d.w) chron(d); else if (host && t === 'dip') onSim(t, d); else if (host && t === 'fx') rd.event('quiet', d);
   }
   function onSim(type, d) {
@@ -107,6 +130,8 @@ var SS = globalThis.SS || (globalThis.SS = {});
     else if (type === 'path') { snd.path = rd.look; snd.play('era'); toast('era', SS.PATHS[d.path].name, d.path === 'classico' ? 'A cidade volta a se parecer com os livros de história.' : 'A cidade vai se transformar a cada reforma.', 8000); }
     else if (type === 'figure') { if (d.txt) { snd.play('era'); toast('era', d.f.poly ? 'Um gênio de muitos saberes' : 'Um gênio entre nós', esc(d.txt), 8000); } }
     else if (type === 'result') { if (!sim.S.auto) { snd.play(d.ok ? 'good' : 'bad'); toast(d.ok ? 'good' : 'bad', esc(d.t), esc(d.text), 5200); } }
+    else if (type === 'crisis') { drawTools(); if (!fast || d.bad) { snd.play('bad'); toast('bad', d.name, esc(d.text), 7500); } }
+    else if (type === 'reveal') { if (!fast || !sim.S.auto) { snd.play(d.ok ? 'good' : 'bad'); toast(d.ok ? 'good' : 'bad', esc(d.t), esc(d.text), 8500); } }
     else if (type === 'econ') { drawTools(); if (!fast) { snd.play(d.bad ? 'bad' : 'era'); toast(d.bad ? 'bad' : 'era', d.name, esc(d.text), 7000); } }
     else if (type === 'dip') { snd.play(d.k === 'bad' ? 'bad' : 'era'); toast(d.k === 'bad' ? 'bad' : d.k === 'good' ? 'good' : 'era', '', esc(d.t), 7000); }
     else if (type === 'moved') { rd.actors.clear(); rd.focus(d.x, d.y); snd.play('era'); toast('era', 'Uma nova terra', 'O povo deixou as casas antigas e acendeu outra fogueira.', 7000); }
@@ -139,17 +164,19 @@ var SS = globalThis.SS || (globalThis.SS = {});
   document.addEventListener('click', e => {
     const b = e.target.closest('button,[data-act]'); if (!b) return; const d = b.dataset, s = G.setup; snd.start();
     if (b.tagName === 'BUTTON') snd.play('click');
+    if (d.load) return (async () => { if (G.mode === 'play') await save(); loadSlot(+d.load); })(); if (d.down) { Saves.get(+d.down).then(t => t && download(`${slug(Saves.list()[+d.down].name)}.json`, t)); return; } if (d.use) { const f = slotUse; closeModal(); f?.(+d.use); return; }
+    if (d.del) { const i = +d.del, m = Saves.list()[i]; return confirmBox(`Excluir ${esc(m.name)}?`, `O mundo do espaço ${i + 1} será apagado deste navegador e não dá para desfazer. Para guardar uma cópia, use “Baixar” antes.`, 'Excluir', async () => { await Saves.del(i); if (G.mode === 'title') drawTitle(); slots('Mundos salvos'); }); }
     if (d.mode) return setup(d.mode === 'sandbox', d.mode === 'observar'); if (d.eye) { if (d.eye === 'prev' || d.eye === 'next') stepEye(d.eye === 'next' ? 1 : -1); else setEye(G.sim.planet?.byTag(+d.eye)); return; }
     if (d.step) { s.step = +d.step; s.brush = null; return drawSetup(); }
     if (d.seg === 'form') { s.opts.form = d.v; if (d.v === 'regional') rd.orbit = false; s.brush = null; regen(); return drawSetup(); }
     if (d.seg) { s.opts[d.seg] = d.v; for (const q of document.querySelectorAll(`[data-seg=${d.seg}]`)) q.setAttribute('aria-pressed', q === b); return regen(); }
     if (d.br) { s.brush = s.brush === +d.br ? null : +d.br; return drawSetup(); } if (d.bs) { s.size = +d.bs; return drawSetup(); }
     if (d.preset) { s.preset = +d.preset; s.vals = { ...PRESETS[s.preset].vals }; s.tend = { ...PRESETS[s.preset].tend }; return drawSetup(); }
-    if (d.sp) return setSpeed(+d.sp); if (d.open) return openPanel(d.open); if (d.pw) return power(d.pw); if (d.emb) { G.sim.planet.embassy(+d.emb); return; } if (d.go) { const [x, y] = d.go.split(',').map(Number); if (rd.sel) rd.sel.follow = false; return rd.focus(x, y); }
+    if (d.sp) return setSpeed(+d.sp); if (d.open) return openPanel(d.open); if (d.pw) return power(d.pw); if (d.emb) { G.sim.planet.embassy(+d.emb); return; } if (d.gest) { const [t, id] = d.gest.split(','); G.sim.planet.gesture(+t, id); G.dirty = true; return drawPanel(true); } if (d.cri) { G.sim.crisisAct(d.cri); return; } if (d.polit != null) return setPolit(+d.polit); if (d.go) { const [x, y] = d.go.split(',').map(Number); if (rd.sel) rd.sel.follow = false; return rd.focus(x, y); }
     if (d.opt) { const sim = G.sim; let i = d.opt; if (!sim.S.pending) return closeModal(); if (i === 'auto') i = sim.rng.weighted(sim.decision().opts, o => o.lean).i; closeModal(); snd.play('ok'); sim.choose(+i); G.dirty = true; drawPanel(true); return; }
     switch (d.act) {
       case 'new': if (G.mode === 'play') save(); chooseMode(); break;
-      case 'continue': try { play(Sim.load(store.get())); } catch { toast('bad', 'O mundo salvo não abriu', 'O arquivo parece danificado.'); } break;
+      case 'continue': loadSlot(Saves.last()); break; case 'slots': slots('Mundos salvos'); break;
       case 'import': fileMode = 'save'; $('#file').click(); break; case 'mapopen': fileMode = 'map'; $('#file').click(); break;
       case 'mapsave': download(`mapa-${slug(s.opts.seed)}.json`, JSON.stringify({ map: G.world.serialize(), opts: s.opts })); break;
       case 'dice': s.opts.seed = newSeed(); $('#seed').value = s.opts.seed; regen(); break; case 'undo': undo(); break;
@@ -191,7 +218,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     if (!$('#modal').hidden) { if (e.key === 'Tab') { const f = [...$('#modal').querySelectorAll('button:not(:disabled),summary')].filter(q => q.offsetParent); if (!f.length) return; const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } } return; }
     const k = e.key.toLowerCase(), onCtl = e.target.matches('button,input,summary'); if (k.startsWith('arrow') ? !e.target.matches('input') : 'wasd'.includes(k)) { keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); }
     if (k === '+' || k === '=') rd.zoomAt(view.clientWidth / 2, view.clientHeight / 2, 1); if (k === '-') rd.zoomAt(view.clientWidth / 2, view.clientHeight / 2, -1);
-    if (G.mode !== 'play') return; if (k === 'h') rd.orbit ? rd.leaveOrbit() : rd.focus(eye().S.cx, eye().S.cy); if (k === 'o') toggleOrbit(); if (k === ' ' && !onCtl) { e.preventDefault(); setSpeed(G.speed ? 0 : G.prev || 1); } if ('1234'.includes(k)) setSpeed([1, 3, 8, 20][+k - 1]); if (k === 'escape') { if (rd.orbit) rd.leaveOrbit(); else if (G.aim) unaim(); else if (rd.sel) { rd.sel = null; drawInspect(); } else if (G.panel) openPanel(G.panel); }
+    if (G.mode !== 'play') return; if (k === 'h') rd.orbit ? rd.leaveOrbit() : rd.focus(eye().S.cx, eye().S.cy); if (k === 'o') toggleOrbit(); if (k === 'p') setPolit((rd.polit + 1) % 3); if (k === ' ' && !onCtl) { e.preventDefault(); setSpeed(G.speed ? 0 : G.prev || 1); } if ('1234'.includes(k)) setSpeed([1, 3, 8, 20][+k - 1]); if (k === 'escape') { if (rd.orbit) rd.leaveOrbit(); else if (G.aim) unaim(); else if (rd.sel) { rd.sel = null; drawInspect(); } else if (G.panel) openPanel(G.panel); }
   });
   document.addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); window.addEventListener('blur', () => keys.clear()); window.addEventListener('resize', () => { rd.resize(); shiftView(G.mode === 'setup'); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); }); window.addEventListener('pagehide', () => save());
@@ -205,8 +232,8 @@ var SS = globalThis.SS || (globalThis.SS = {});
     const pan = 420 * dt / Math.max(1, rd.cam.z) * rd.dpr; if (keys.size) { G.tour = false; rd.goto = null; if (rd.sel) rd.sel.follow = false; } for (const k of keys) { if (k === 'a' || k === 'arrowleft') rd.cam.x -= pan; if (k === 'd' || k === 'arrowright') rd.cam.x += pan; if (k === 'w' || k === 'arrowup') rd.cam.y -= pan; if (k === 's' || k === 'arrowdown') rd.cam.y += pan; } if (keys.size) rd.clampCam();
     let ui = null; if (G.mode === 'setup') { const s = G.setup; ui = { hover: G.hover }; if (painting()) { ui.brush = s.size || .1; ui.brush = s.size; if (!s.size) ui.tile = 1; ui.color = BR[s.brush][3] + '88'; } if (s.step === 2) { ui.tile = 2; ui.ok = !!(G.hover && G.world.inb(G.hover.x, G.hover.y) && G.world.buildable(G.world.i(G.hover.x, G.hover.y))); } if (s.site && s.step === 2) ui.site = s.site; } else if (G.aim) ui = { hover: G.hover, tile: 1 };
     if (G.mode === 'play' && G.tour && sp) { G.tourT += dt; if (G.tourT > 32) stepEye(1); }
-    rd.frame(dt, sp, ui);
-    if (G.mode === 'play') { hudT += dt; miniT += dt; if (hudT > .3 || G.dirty) { const h = UI.top(eye(), G.speed, G.tour); if (h !== topH || !$('#top').firstChild) { const a = document.activeElement, q = $('#top').contains(a) ? (a.dataset.sp ? `[data-sp="${a.dataset.sp}"]` : null) : null; $('#top').innerHTML = topH = h; if (q) $('#top').querySelector(q)?.focus(); } snd.mood = eye().S.happy; if (eye() !== rd.sim) setEye(eye(), false); if (hudT > .3) { drawPanel(); drawInspect(); } hudT = 0; G.dirty = false; } if (miniT > .5) { miniT = 0; if (mm.width !== sim.w.W) { mm.width = sim.w.W; mm.height = sim.w.H; } rd.minimap(mm.getContext('2d'), eye().S); } }
+    if (G.mode === 'play' && sp && now - G.savedAt > 9e4) save(); rd.frame(dt, sp, ui);
+    if (G.mode === 'play') { hudT += dt; miniT += dt; if (hudT > .3 || G.dirty) { const h = UI.top(eye(), G.speed, G.tour); if (h !== topH || !$('#top').firstChild) { const a = document.activeElement, q = $('#top').contains(a) ? (a.dataset.sp ? `[data-sp="${a.dataset.sp}"]` : null) : null; $('#top').innerHTML = topH = h; if (q) $('#top').querySelector(q)?.focus(); } snd.mood = eye().S.happy; if (eye() !== rd.sim) setEye(eye(), false); drawTools(); if (hudT > .3) { drawPanel(); drawInspect(); drawLegend(); } hudT = 0; G.dirty = false; } if (miniT > (sim.w.W > 200 ? 1.6 : .5)) { miniT = 0; if (mm.width !== sim.w.W) { mm.width = sim.w.W; mm.height = sim.w.H; } rd.minimap(mm.getContext('2d'), eye().S); } }
   }
-  SS.G = G; SS.rd = rd; title(); requestAnimationFrame(loop);
+  SS.G = G; SS.rd = rd; title(); requestAnimationFrame(loop); Saves.migrate().then(ok => { if (ok && G.mode === 'title') drawTitle(); });
 })();

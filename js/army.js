@@ -99,7 +99,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       }
       // A arma que ninguém devia usar: só um povo desesperado e feroz chega a ela, e quem recebe pode responder
       const nuke = s => s.S.techs.atomica != null && !s.S.flags.noNuke, ls = los === a ? r.war.s : -r.war.s; if (los.S.auto && nuke(los) && ls <= -2 && los.S.vals.milit > 62 && rng.chance(.1)) { this.bomb(los, win, r); if (win.S.auto && nuke(win) && rng.chance(.7)) this.bomb(win, los, r); }
-      const ws = win === a ? r.war.s : -r.war.s; if ((los !== h || h.S.watch) && win === at && los.S.people.length < win.S.people.length * .22 && ws > 2) return this.absorb(win, los); this.endWar(a, b, r);
+      const ws = win === a ? r.war.s : -r.war.s; if ((los !== h || h.S.watch) && win === at && los.S.people.length < win.S.people.length * (win.S.vals.milit > 58 ? .4 : .24) && ws > 1) return this.absorb(win, los); this.endWar(a, b, r);
     },
     bomb(by, on, r) { this.news('bad', `${by.S.name} lança uma bomba atômica sobre ${on.S.name}. O mundo prende a respiração.`, by, on, true); const n = on.S.people.length, b = on.S.blds.filter(q => !q.gone).length; on.strike('bomba', null, { name: 'Bomba atômica', kind: 'humano', cause: `Guerra com ${by.S.name}` }); this.tally(r, on, n - on.S.people.length, Math.max(0, b - on.S.blds.filter(q => !q.gone).length)); for (const o of this.partners(by)) if (o !== on) this.get(by, o).v = clamp(this.get(by, o).v - 30, -100, 100); },
     // Quem perde a casa atravessa a fronteira; em tempos antigos, parte é levada à força

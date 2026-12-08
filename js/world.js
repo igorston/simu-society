@@ -24,6 +24,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       this.road = new Uint8Array(n); this.poll = new Float32Array(n); this.bld = new Int32Array(n); this.soft = new Uint8Array(n);
       this.fresh = new Uint8Array(n); // 1 = rio ou lago; água sem a marca é mar
       this.wall = new Uint8Array(n); // muro de fronteira: 1 paliçada, 2 pedra, 3 concreto
+      this.fault = new Uint8Array(n); // força da falha tectônica (0 = longe das divisas de placas)
       this.volc = []; // tiles dos vulcões
       this.own = new Uint8Array(n); // povo dono de cada tile (0 = ninguém)
       this.dirty = new Set(); this.allDirty = true;
@@ -39,7 +40,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     // Gira o planeta para que a coluna x fique no meio do mapa
     recenter(x) {
       if (!this.wrap) return x; const W = this.W, to = W >> 1, d = to - x;
-      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'poll', 'fresh', 'wall']) { const a = this[k], b = a.slice(); for (let y = 0; y < this.H; y++) for (let c = 0; c < W; c++) a[y * W + (((c + d) % W) + W) % W] = b[y * W + c]; }
+      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'poll', 'fresh', 'wall', 'fault']) { const a = this[k], b = a.slice(); for (let y = 0; y < this.H; y++) for (let c = 0; c < W; c++) a[y * W + (((c + d) % W) + W) % W] = b[y * W + c]; }
       this.volc = this.volc.map(i => (i / W | 0) * W + (((i % W + d) % W) + W) % W); this.allDirty = true; this.version++; return to;
     }
     mark(i) { this.dirty.add(i); }
@@ -138,8 +139,13 @@ var SS = globalThis.SS || (globalThis.SS = {});
     }
     // Como reach, mas com barcos: cruza até "range" tiles seguidos de água funda. Marca em sail as rotas navegáveis.
     explore(from, range) {
-      const out = new Uint8Array(this.n), dd = new Uint16Array(this.n).fill(65535), sail = new Uint8Array(this.n), q = [from]; out[from] = 1; dd[from] = 0;
-      for (let h = 0; h < q.length; h++) { const c = q[h], cx = c % this.W, cy = (c / this.W) | 0; for (const [dx, dy] of D4) { if (!this.inb(cx + dx, cy + dy)) continue; const i = this.i(cx + dx, cy + dy), t = this.terr[i]; if (t >= T.PEAK) continue; const nd = t === T.DEEP ? dd[c] + 1 : 0; if (nd > range || nd >= dd[i]) continue; dd[i] = nd; out[i] = 1; if (t === T.DEEP) sail[i] = 1; q.push(i); } }
+      const { W, H, n, terr, wrap } = this, out = new Uint8Array(n), dd = new Uint16Array(n).fill(65535), sail = new Uint8Array(n), q = [from]; out[from] = 1; dd[from] = 0; // contas de vizinho feitas à mão: roda em mapas de 65 mil tiles
+      for (let h = 0; h < q.length; h++) {
+        const c = q[h], x = c % W, d0 = dd[c]; for (let k = 0; k < 4; k++) {
+          let i; if (k === 0) { if (x === W - 1) { if (!wrap) continue; i = c - W + 1; } else i = c + 1; } else if (k === 1) { if (x === 0) { if (!wrap) continue; i = c + W - 1; } else i = c - 1; } else if (k === 2) { i = c + W; if (i >= W * H) continue; } else { i = c - W; if (i < 0) continue; }
+          const t = terr[i]; if (t >= T.PEAK) continue; const nd = t === T.DEEP ? d0 + 1 : 0; if (nd > range || nd >= dd[i]) continue; dd[i] = nd; out[i] = 1; if (t === T.DEEP) sail[i] = 1; q.push(i);
+        }
+      }
       this.sail = range ? sail : null; return out;
     }
     stepCost(i, forRoad) {
@@ -172,13 +178,13 @@ var SS = globalThis.SS || (globalThis.SS = {});
     serialize() {
       const p8 = new Uint8Array(this.n); for (let i = 0; i < this.n; i++) p8[i] = clamp(this.poll[i] * 2.55, 0, 255);
       const o = { W: this.W, H: this.H, form: this.form, volc: this.volc, poll: b64.enc(p8) };
-      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'fresh', 'wall']) o[k] = b64.enc(this[k]);
+      for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road', 'fresh', 'wall', 'fault']) o[k] = b64.enc(this[k]);
       return o;
     }
     static deserialize(o) {
       const w = new World(o.W, o.H, o.form); w.volc = o.volc || [];
       for (const k of ['terr', 'tree', 'temp', 'fert', 'res', 'amt', 'road']) { const a = b64.dec(o[k]); if (a.length !== w.n) throw new Error('Mapa corrompido'); w[k].set(a); }
-      if (o.wall) w.wall.set(b64.dec(o.wall)); if (o.fresh) w.fresh.set(b64.dec(o.fresh)); else w.sortWater(true);
+      if (o.wall) w.wall.set(b64.dec(o.wall)); if (o.fault) w.fault.set(b64.dec(o.fault)); else w.guessFaults(); if (o.fresh) w.fresh.set(b64.dec(o.fresh)); else w.sortWater(true);
       const p = b64.dec(o.poll); for (let i = 0; i < w.n; i++) w.poll[i] = p[i] / 2.55;
       return w;
     }

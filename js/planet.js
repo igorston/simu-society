@@ -3,7 +3,7 @@
 var SS = globalThis.SS || (globalThis.SS = {});
 (() => {
   const { Sim, Rng, T, BLD, GOVS, VALUES, ERAS, PRESETS, PEOPLES, clamp, HIST } = SS;
-  const COLORS = ['#f8d050', '#e8584c', '#4c9cf0', '#b06ce0', '#48c088', '#f08cc0', '#f09840', '#58d0d8', '#a8c83c', '#8c7cf0', '#d8a880', '#c83c78', '#7c9cb8', '#e8e0c8', '#5c8c48', '#986c48'];
+  const COLORS = ['#ffd23f', '#e02f3f', '#2874f0', '#9b3fe0', '#12b886', '#ff74c4', '#ff8a14', '#1fc8dc', '#a6d61f', '#4b3fd0', '#b5651d', '#8c1450', '#6f8aa8', '#f6ecd8', '#1f6b3a', '#40304c'];
   const NAMES = [...PEOPLES, 'Povo da Maré', 'Clã do Corvo', 'Gente do Junco', 'Povo da Duna', 'Filhos do Gelo', 'Clã da Onça', 'Povo do Âmbar', 'Gente da Ponte', 'Filhos do Trovão', 'Povo da Argila'];
   const ID = 1e6, STATE = { contato: 'Conhecidos', comercio: 'Comércio', alianca: 'Aliança', guerra: 'Guerra' };
 
@@ -50,7 +50,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     // Cada construção reivindica a terra em volta. Quem chegou primeiro fica.
     territory() {
       const { w } = this, old = w.own, nw = new Uint8Array(w.n); for (const s of this.sims) { const tag = s.S.tag; for (const b of s.S.blds) { if (b.gone) continue; const r = b.t === 'center' ? 9 + Math.floor(s.S.era / 2) : 5; for (let y = b.y - r; y <= b.y + r; y++) for (let x = b.x - r; x <= b.x + r; x++) { if (!w.inb(x, y) || (x - b.x) ** 2 + (y - b.y) ** 2 > r * r) continue; const i = w.i(x, y); if (!nw[i] || (old[i] === tag && nw[i] !== old[i])) nw[i] = tag; } } }
-      for (let i = 0; i < w.n; i++) if (nw[i] !== old[i] && w.road[i]) w.mark(i); w.own = nw;
+      let ch = 0; for (let i = 0; i < w.n; i++) if (nw[i] !== old[i]) { ch = 1; if (w.road[i]) w.mark(i); } if (ch) w.own = nw; // sem mudança, a camada de cores não precisa ser refeita
     }
 
     /* ---------- relações ---------- */
@@ -79,7 +79,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
         else if (r.st === 'comercio' && r.v > 55 && wait && rng.chance(.1)) { if (pl) { if (!queued('alianca')) h.S.dip.push({ k: 'alianca', w: b.S.tag }); } else { this.set(a, b, 'alianca'); this.news('good', `${a.S.name} e ${b.S.name} firmam uma aliança.`, a, b); } }
         else if (r.st === 'alianca' && r.v < 25) { this.set(a, b, 'comercio'); this.news('info', `Acabou a aliança entre ${a.S.name} e ${b.S.name}.`, a, b); }
         else if (r.st === 'comercio' && r.v < -12) { this.set(a, b, 'contato'); this.news('info', `${a.S.name} e ${b.S.name} fecham os mercados um ao outro.`, a, b); }
-        else if (r.st !== 'alianca' && r.v < -38 && wait && this.canMeet(a, b)) { const agg = pl ? (b.S.vals.milit / 100) * .12 : mil * .14, by = pl ? b : rng.chance(a.S.vals.milit / Math.max(1, a.S.vals.milit + b.S.vals.milit)) ? a : b; if (rng.chance(agg * this.deter(by, by === a ? b : a) * this.worth(by, by === a ? b : a))) this.declare(by, by === a ? b : a, a, b); }
+        else if (r.st !== 'alianca' && r.ten > 58 && wait && this.canMeet(a, b)) { const agg = pl ? (b.S.vals.milit / 100) * .12 : mil * .14, by = pl ? b : rng.chance(a.S.vals.milit / Math.max(1, a.S.vals.milit + b.S.vals.milit)) ? a : b; if (rng.chance(agg * this.deter(by, by === a ? b : a) * this.worth(by, by === a ? b : a))) this.declare(by, by === a ? b : a, a, b); }
       }
     }
     declare(by, on, a, b) { a ??= by; b ??= on; const t = by === a ? b : a; this.set(a, b, 'guerra'); this.get(a, b).v = Math.min(this.get(a, b).v, -50); this.news('bad', `${by.S.name} declara guerra a ${t.S.name}.`, by === this.host ? by : t === this.host ? t : by, by === this.host ? t : by, by === this.host || t === this.host); }

@@ -13,7 +13,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     { t: 'Ensinar só o necessário', d: 'Contas e obediência. História, não.', eff: { ctrl: .25, gold: 2, mod: 'Escolas vigiadas', mods: { know: -.15, stab: 4 }, years: 20, vals: { curio: -7 } }, lean: { curio: -.9, liberty: -.5 } }] });
 
   /* ---------- ganhos e perdas de uma escolha ---------- */
-  const KW = { happy: 1, stab: 1, food: .08, wood: .08, stone: .08, metal: .1, know: .04, knowPct: 14, foodPct: 20, pop: 1.2, gold: 2, xp: 20, relief: 4, trees: 60, polldrop: 20, climate: -60, infl: -20, blame: -.5, serv: 8, game: 12 };
+  const KW = { happy: 1, stab: 1, food: .08, wood: .08, stone: .08, metal: .1, know: .04, knowPct: 14, foodPct: 20, pop: 1.2, gold: 2, xp: 20, relief: 4, trees: 60, polldrop: 20, climate: -60, infl: -20, blame: -.5, serv: 8, game: 12, sev: -.5, folk: -.2 };
   function weigh(e) {
     let g = 0, l = 0; const put = v => { if (v > 0) g += v; else l -= v; };
     for (const k in e || {}) { const v = e[k]; if (k === 'mods') for (const m in v) put(SS.ABS[m] ? v[m] : v[m] * 40 * (m === 'poll' ? -1 : 1)); else if (k === 'ills') for (const m in v) put(-v[m] * .6); else if (k === 'works') put(v.length * 5); else if (KW[k] && typeof v === 'number') put(v * KW[k]); }
@@ -26,16 +26,16 @@ var SS = globalThis.SS || (globalThis.SS = {});
     if (w.l < 1) for (const [q, v] of Object.entries(PRICE[k][(o.lean?.[k] ?? 1) >= 0 ? 0 : 1])) { if (o.eff[q] == null) o.eff[q] = v; else if (o.eff[q] < 0) o.eff[q] += v; else { const z = ['happy', 'stab', 'foodPct', 'knowPct'].find(z => o.eff[z] == null); o.eff[z] = z.endsWith('Pct') ? -.08 : -3; } }
     if (w.g < 1) { const q = (k === 'liberty' || k === 'coop' ? ['stab', 'happy', 'foodPct'] : ['happy', 'stab', 'foodPct']).find(q => o.eff[q] == null) || 'know'; o.eff[q] = q === 'foodPct' ? .15 : q === 'know' ? (o.eff.know || 0) + 60 : 4; } // nunca no mesmo efeito: um anularia o outro
   }
-  /* Quando dá errado: o ganho quase some, o custo cresce e ninguém esquece.
-     Escolhas que são um rumo (crença, lei, postura) valem mesmo assim, só que mal. */
+  /* Quando dá errado, a ideia não sai do papel: o custo é pago, o tempo passa e nada do prometido acontece.
+     Crença, lei, postura e obra só valem quando dão certo. */
   function failEff(e) {
     const o = {}; for (const k in e) {
       const v = e[k]; if (k === 'works' || k === 'mod' || k === 'years') continue;
       if (k === 'mods') { const m = {}; for (const q in v) if (q === 'poll' ? v[q] > 0 : v[q] < 0) m[q] = v[q]; if (Object.keys(m).length) { o.mod = `${e.mod}: deu errado`; o.mods = m; o.years = Math.min(12, e.years || 12); } }
-      else if (k === 'ills') { o.ills ||= {}; for (const q in v) if (v[q] > 0) o.ills[q] = v[q]; } else if (k === 'vals') { o.vals = {}; for (const q in v) o.vals[q] = v[q] * .4; }
-      else if (POSITIVE.includes(k)) { const n = v > 0 ? v * .12 : v * 1.3; if (Math.abs(n) >= .02) o[k] = k === 'pop' ? Math.round(n) : Math.round(n * 100) / 100; } else if (NEGATIVE.includes(k)) o[k] = v * 1.3; else o[k] = v;
+      else if (k === 'ills') { o.ills ||= {}; for (const q in v) if (v[q] > 0) o.ills[q] = v[q]; } else if (k === 'sev') o.sev = 7;
+      else if (POSITIVE.includes(k)) { if (v < 0) o[k] = k === 'pop' ? v : Math.round(v * 115) / 100; } else if (NEGATIVE.includes(k) && v > 0) o[k] = v;
     }
-    o.stab = (o.stab || 0) - 5; o.happy = (o.happy || 0) - 4; return o;
+    o.stab = (o.stab || 0) - 4; o.happy = (o.happy || 0) - 3; return o;
   }
 
   // O que torna um povo capaz de cumprir cada tipo de promessa
@@ -45,7 +45,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     /* ---------- chance de dar certo ----------
        Pesa a capacidade do povo naquilo, o apoio, a ordem, a honestidade de quem executa e o tamanho da promessa. */
     odds(p, q) {
-      const S = this.S, pl = this.planet; if (q.keep) return .95; if (p.type === 'alien') return null; if (p.type === 'dip') { if (!q.do || q.do === 'nada') return null; const o = pl.dipOdds(p, q, this); if (o != null) return o; }
+      const S = this.S, pl = this.planet; if (q.sure) return null; if (q.keep) return .95; if (p.type === 'alien') return null; if (p.type === 'dip') { if (!q.do || q.do === 'nada') return null; const o = pl.dipOdds(p, q, this); if (o != null) return o; }
       if (p.type === 'falta' && q.falta === 'lutar') { const nb = this.richNeighbor(p.r); if (!nb) return .5; q.book = pl.warBook(this, nb); q.worth = clamp(pl.worth(this, nb), .1, 1.8); return q.book.p; }
       const l = q.l || {}, fit = q.gov ? clamp(this.govFit(q.gov), -1, 1) : this.fit(l), w = q.eff ? weigh(q.eff) : { g: 8, l: 4 }; let c = 0, n = 0; for (const k in l) { const a = Math.abs(l[k]); c += (l[k] > 0 ? CAP[k](this) : .5) * a; n += a; }
       return clamp(.62 + fit * .2 + ((n ? c / n : .5) - .45) * .3 + (S.stab - 50) / 260 - this.ill('corrup') * .16 - this.hunger * .2 + (S.era >= 7 ? (S.appr.v - 50) / 400 : 0) - Math.min(.16, Math.max(0, w.g - 8) * .006) + (q.end ? .25 : 0), .12, .95);
@@ -58,12 +58,16 @@ var SS = globalThis.SS || (globalThis.SS = {});
     choose(i) {
       const S = this.S, p = S.pending, o = this.decision()?.opts[i]; if (!o || o.lock) return; const ok = o.odds == null ? true : !!(this.luck ?? this.rng.chance(o.odds)), tell = (t, log) => { if (log) this.log('bad', t, S.cx, S.cy); this.emit('result', { ok, t: o.t, text: t }); };
       if (!ok && p.type === 'destiny') { S.pending = null; S.ship = .72; S.stock.metal *= .5; this.mood('happy', -10, 3); return tell('A nave explode na plataforma. Ninguém desiste, mas será preciso reconstruir parte dela.', 1); }
-      if (!ok && p.type === 'falta' && o.falta === 'trocar') { S.pending = null; const nb = this.richNeighbor(p.r); if (nb) this.planet.get(this, nb).v -= 6; this.mood('happy', -4, 2); return tell(`${nb?.S.name || 'O vizinho'} não aceita a troca. Continuamos sem o que falta.`, 1); }
+      if (!ok && this.stall(p, o, tell)) return; if (!ok && p.type === 'falta' && o.falta === 'trocar') { S.pending = null; const nb = this.richNeighbor(p.r); if (nb) this.planet.get(this, nb).v -= 6; this.mood('happy', -4, 2); return tell(`${nb?.S.name || 'O vizinho'} não aceita a troca. Continuamos sem o que falta.`, 1); }
       this.ok = ok; const pop = S.people.length; baseChoose.call(this, i); this.ok = null; if (o.odds == null || o.keep) return; const war = o.falta === 'lutar' || ['guerra', 'santa', 'gecon'].includes(o.do);
       if (war) return tell('A guerra começou. O resultado se decide em campo.'); if (p.type === 'dip') return tell(this.planet.failText || (ok ? 'Deu certo.' : 'A proposta foi recusada.')); if (ok) return tell('Deu certo.');
-      if (p.type === 'gov') { S.hard = 1; this.mood('stab', -10, 4); tell('A mudança encontra resistência: vai demorar mais e custar ordem.', 1); } else if (p.type === 'path') { S.mods.push({ n: 'Começo difícil', mods: { build: -.1, happy: -4 }, until: S.month + 84 }); tell('O novo caminho começa aos tropeços.', 1); }
-      else if (p.type === 'mil' || p.type === 'eco') { this.mood('stab', -7, 3); this.mood('happy', -4, 3); tell('A ordem foi dada, mas mal cumprida. Muita gente perdeu com isso.', 1); } else if (p.type === 'fig') { for (const f of S.figures) if (f.pid === p.pid && f.n === p.n) f.s *= .45; this.mood('stab', -6, 3); tell('O resultado ficou longe do prometido.', 1); }
-      else if (o.falta === 'partir') { this.lose(pop * .08); tell('A travessia foi dura, e muitos ficaram pelo caminho.', 1); } else tell(`${o.t}: não deu certo. O custo ficou, o ganho quase não veio.`, 1);
+      if (p.type === 'fig') return tell(o.f > 1 ? `A praça não segue ${p.n}. Nada mudou.` : 'O resultado ficou longe do prometido.'); if (p.type === 'cri') return tell('A resposta não saiu do papel, e a crise cresceu.', 1); if (p.type === 'dil') { const d = DILEMMAS.find(d => d.id === p.id); (S.retry ||= {})[p.id] = S.month + 72; if (d?.urgent) S.retry[p.id] = S.month + 12; }
+      if (o.falta === 'partir') { this.lose(pop * .08); tell('A travessia foi dura, e muitos ficaram pelo caminho.', 1); } else tell(`${o.t}: não saiu do papel. O custo ficou, e o tempo passou.`, 1);
+    },
+    // Mudanças de rumo que falham não acontecem: paga-se o preço, e é preciso tentar de novo mais tarde
+    stall(p, o, tell) {
+      const S = this.S, pay = x => { for (const r of ['food', 'wood', 'stone']) S.stock[r] *= 1 - x; if (S.econ.st > 1) S.econ.gold -= S.econ.gdp * x * 4; }; if (!['gov', 'path', 'mil', 'eco'].includes(p.type) || o.keep) return false; S.pending = null; pay(.1); this.mood('happy', -4, 3);
+      if (p.type === 'gov') { this.mood('stab', p.revolt ? -4 : -9, 4); S.govWait = S.month + (S.gov === 'bando' ? 10 : 24); if (p.revolt) { const n = this.lose(S.people.length * .03); S.lowStab = 10; S.revoltAt = S.month + 14; tell(`A praça se divide e o novo governo não nasce. ${n ? this.toll(n) + ' nas ruas.' : ''}`, 1); } else { S.lastReform = S.month - 60; tell(`${GOVS[o.gov].name}: a mudança não passou. Continua ${GOVS[S.gov].name.toLowerCase()}, e vai ser preciso tentar de novo.`, 1); } } else if (p.type === 'path') { const n = (p.again || 0) + 1; if (n < 3) S.pendPath = { at: S.month + 72, apoc: p.apoc, again: n }; else S.pathNo = S.era; /* na terceira recusa dos fatos, o assunto esfria */ tell(`${SS.PATHS[o.path].name}: os primeiros inventos falharam. O povo segue como estava e pode tentar de novo.`, 1); } else if (p.type === 'mil') { S.army.last = S.month - 72; tell('A ordem não foi cumprida. A postura militar continua a mesma.', 1); } else { S.econ.last = S.month - 72; tell('As novas regras não pegaram. A economia segue como era.', 1); } this.computeMods(); this.emit('chosen', { o }); return true;
     },
     applyEff(e, why) { if (this.ok === false && !e._f) e = { ...failEff(e), _f: 1 }; baseApply.call(this, e, why); const S = this.S; if (e.ctrl) S.appr.ctrl = clamp(S.appr.ctrl + e.ctrl, 0, .6); if (e.serv > .5) for (const t of this.weakServices().slice(0, 2)) this.raise(t); },
 
@@ -78,7 +82,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     // Uma vez por ciclo, depois de uma mudança: o povo aprende a viver sob as novas ideias
     transYear() { const S = this.S; if (!S.trans) return; const l = GOVS[S.gov].lean; for (const k in l) { const v = l[k] * 2.6 * Math.min(1, (l[k] > 0 ? 100 - S.vals0[k] : S.vals0[k]) / 60); S.vals0[k] = clamp(S.vals0[k] + v, 0, 100); S.vals[k] = clamp(S.vals[k] + v, 0, 100); } },
     // Quem demora demais numa era aprende com o que já viu: nenhum povo fica preso para sempre
-    lag() { const S = this.S, n = ERA_CYCLES[S.era], c = (S.month - (S.eraStart[S.era] || 0)) / 12; return clamp(1 - Math.max(0, c - n * .8) / n * .75, .28, 1); },
+    lag() { const S = this.S, n = ERA_CYCLES[S.era], c = (S.month - (S.eraStart[S.era] || 0)) / 12; return clamp(1 - Math.max(0, c - n * .7) / n, .18, 1); },
     techCost(id) { return Math.max(1, Math.round(baseCost.call(this, id) * this.lag())); },
 
     /* ---------- aprovação ----------

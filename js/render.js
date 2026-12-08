@@ -35,13 +35,13 @@ var SS = globalThis.SS || (globalThis.SS = {});
     constructor(canvas) {
       this.cv = canvas; this.cx = canvas.getContext('2d'); this.buf = document.createElement('canvas'); this.b = this.buf.getContext('2d');
       this.nc = document.createElement('canvas'); this.n = this.nc.getContext('2d');
-      this.cam = { x: 0, y: 0, z: 3 }; this.shiftX = this.shiftY = 0; this.orbit = false; this.discAng = 0; this.t = 0; this.hour = 9; this.daynight = true; this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.cam = { x: 0, y: 0, z: 3 }; this.polit = 1; this.names = false; this.shiftX = this.shiftY = 0; this.orbit = false; this.discAng = 0; this.t = 0; this.hour = 9; this.daynight = true; this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.chunks = new Map(); this.actors = new Map(); this.parts = []; this.fx = []; this.shake = 0; this.animals = []; this.boats = []; this.birds = []; this.rain = 0; this.nextRain = 60;
       this.clouds = Array.from({ length: 7 }, (_, i) => ({ x: hash2(i, 1) * 2400, y: hash2(i, 2) * 2400, s: 60 + hash2(i, 3) * 70, k: i }));
       this.glow = this.makeGlow(); this.resize();
     }
     makeGlow() { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); for (const [r, a] of [[46, .22], [36, .25], [26, .3], [17, .4]]) { x.fillStyle = `rgba(255,255,255,${a})`; for (let j = -r; j < r; j += 2) { const w = Math.floor(Math.sqrt(r * r - j * j) / 2) * 2; x.fillRect(48 - w, 48 + j, w * 2, 2); } } return c; }
-    setWorld(w, sim) { this.w = w; this.sim = sim; this.chunks.clear(); (this.scenes ||= new Map()).clear(); this.sig = new Int32Array(w.n).fill(-1); this.actors.clear(); this.fx = []; this.parts = []; this.sel = null; this.spawnAnimals(); this.boats = []; w.allDirty = true; if (w.form === 'regional') this.orbit = false;
+    setWorld(w, sim) { this.w = w; this.sim = sim; this.chunks.clear(); (this.scenes ||= new Map()).clear(); this.sig = new Int32Array(w.n).fill(-1); this.actors.clear(); this.fx = []; this.parts = []; this.sel = null; this.tagC = null; this.spawnAnimals(); this.boats = []; w.allDirty = true; if (w.form === 'regional') this.orbit = false;
       // Hemisfério oposto ao da cidade: lá as estações são trocadas
       this.flip = null; if (w.form !== 'regional' && sim) { const s0 = w.place(sim.S.cx, sim.S.cy).south; this.flip = new Uint8Array(w.n); for (let i = 0; i < w.n; i++) this.flip[i] = w.place(i % w.W, i / w.W | 0).south !== s0 ? 1 : 0; }
     }
@@ -312,7 +312,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const tx0 = Math.max(w.wrap ? Math.ceil(wl / TS) : 0, (ox >> 4) - 1), tx1 = Math.min(w.wrap ? Math.ceil(wl / TS) + w.W - 1 : w.W - 1, (ox + vw >> 4) + 1), wx = x => w.wrap ? ((x % w.W) + w.W) % w.W : x, ty0 = Math.max(0, (oy >> 4) - 1), ty1 = Math.min(w.H - 1, (oy + vh >> 4) + 5);
       // Brilhos na água
       b.fillStyle = 'rgba(220,246,255,.75)'; if (!mini) for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) { const i = y * w.W + wx(x); if (w.terr[i] > T.SHALLOW) continue; const h = hash2(x, y, 9), ph = (t * .35 + h * 7) % 3; if (h < .34 && ph < 1) { const l = ph < .5 ? ph * 10 : (1 - ph) * 10; b.fillRect(x * TS + (h * 40 | 0) - l / 2 - ox | 0, y * TS + 5 + (h * 20 | 0) - oy, l | 0, 1); } }
-      if (!mini) this.drawBorders(b, ox, oy, tx0, tx1, ty0, ty1, wx);
+      this.drawPolit(b, ox, oy, 1);
       for (const sm of views) for (const bt of sm.vb || []) img(this.flipIf(Sprites.boat([0, 3, 3, 6][bt.k || 0], GOVS[sm.S.gov].color), Math.cos(bt.a) < 0), bt.x - 14, bt.y - 24 + Math.sin(t * 2 + bt.hx) * 1);
       // Camada do chão: plantações e jardins
       const rows = new Map(), put = (y, f) => { let a = rows.get(y); if (!a) rows.set(y, a = []); a.push(f); };
@@ -336,7 +336,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (sim) for (const i of sim.fire.keys()) { const x = this.near(i % w.W * TS) / TS, y = i / w.W | 0; if (x < tx0 || x > tx1 || y < ty0 || y > ty1) continue; img(Sprites.flame((t * 9 + x + y | 0) % 4), x * TS, y * TS - 6); if (speed && Math.random() < dt * 3) this.part(x * TS + 8, y * TS, { vy: -18, vx: 6, l: 1.8, c: '#5c5464', s: 3, type: 'smoke' }); }
       this.drawFx(dt, b, img, ox, oy); this.drawParts(dt, b, ox, oy); this.drawSky(dt, b, vw, vh, ox, oy, speed, sea); this.drawNight(b, vw, vh, ox, oy, S, gov);
       if (ui) this.drawUi(b, ox, oy, ui); if (this.sel) this.drawSel(b, ox, oy);
-      const c = this.cx; c.imageSmoothingEnabled = z < 1; c.drawImage(this.buf, 0, 0, vw, vh, -Math.round((cxp - ox) * z), -Math.round((cyp - oy) * z), vw * z, vh * z);
+      const c = this.cx; c.imageSmoothingEnabled = z < 1; c.drawImage(this.buf, 0, 0, vw, vh, -Math.round((cxp - ox) * z), -Math.round((cyp - oy) * z), vw * z, vh * z); this.drawNames(cxp, cyp, z);
     }
     // Visão distante, para mapas gigantes: 4 pixels por tile, refeita só quando o mundo muda
     farTexture() {
@@ -352,7 +352,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       const { w, cam } = this, W = w.W, H = w.H, z = cam.z, c = this.cx, L = W * TS, cv = this.farCv ||= document.createElement('canvas');
       this.farTexture();
       const ox = this.cv.width / 2 + this.shiftX - cam.x * z, oy = this.cv.height / 2 + this.shiftY - cam.y * z; c.fillStyle = w.form === 'regional' ? '#1c3c70' : '#0e0a26'; c.fillRect(0, 0, this.cv.width, this.cv.height); c.imageSmoothingEnabled = false; c.save();
-      if (w.wrap) { c.beginPath(); c.rect(Math.round(this.cv.width / 2 + this.shiftX - L * z / 2), 0, L * z, this.cv.height); c.clip(); } for (const k of w.wrap ? [-1, 0, 1] : [0]) c.drawImage(cv, Math.round(ox + k * L * z), Math.round(oy), L * z, H * TS * z); const n = this.darkness() * .34; if (n > .01) { c.fillStyle = `rgba(26,28,84,${n})`; c.fillRect(0, 0, this.cv.width, this.cv.height); } c.restore();
+      if (w.wrap) { c.beginPath(); c.rect(Math.round(this.cv.width / 2 + this.shiftX - L * z / 2), 0, L * z, this.cv.height); c.clip(); } for (const k of w.wrap ? [-1, 0, 1] : [0]) c.drawImage(cv, Math.round(ox + k * L * z), Math.round(oy), L * z, H * TS * z); this.drawPolit(c, -ox / z, -oy / z, z); const n = this.darkness() * .34; if (n > .01) { c.fillStyle = `rgba(26,28,84,${n})`; c.fillRect(0, 0, this.cv.width, this.cv.height); } c.restore();
       if (ui) { c.save(); c.translate(ox, oy); c.scale(z, z); this.drawUi(c, 0, 0, ui); c.restore(); }
       const S = this.sim?.S, s = Math.max(2, Math.round(this.dpr * 2)); this.marks = this.sims.map(m => [m, (ox + this.near(m.S.cx * TS + 16) * z) / s, (oy + (m.S.cy * TS + 16) * z) / s]); this.orbitLabel(c, { s });
       const st = ui && ui.site; if (st) { const X = ox + this.near(st.x * TS + 16) * z, Y = oy + (st.y * TS + 16) * z; c.fillStyle = '#2b1d33'; c.fillRect(X - s, Y - 15 * s, 3 * s, 16 * s); c.fillRect(X, Y - 15 * s, 11 * s, 8 * s); c.fillStyle = '#f8d050'; c.fillRect(X + s, Y - 14 * s, 9 * s, 6 * s); c.fillStyle = '#fff3d8'; c.fillRect(X, Y - 14 * s, s, 14 * s); }
@@ -383,8 +383,8 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (a.act && !mv && a.act !== 'chat' && Math.random() < .02) this.part(a.x + 4, a.y - 5, { vx: 10 * Math.random(), vy: -16, g: 60, l: .6, c: { lumber: '#d8a468', mason: '#c0bccc', miner: '#f0a048', farm: '#8a5a3c', build: '#f8d870', forager: '#e84c5c', hunter: '#c8502c' }[a.act] || '#fff', s: 2 });
       if (S.eff.plague && (p.id * 13 % 10) < 4 && Math.random() < .015) this.part(a.x, a.y - 14, { vy: -7, l: 1.4, c: '#94c848', s: 2 });
     }
-    // Terra que a cheia alcança, com a distância até a água. Calculada uma vez por enchente.
-    floodTiles(f) { const w = this.w, cx = Math.floor(f.x / TS), cy = Math.floor(f.y / TS), R = 42, o = []; for (let y = Math.max(0, cy - R); y <= Math.min(w.H - 1, cy + R); y++) for (let x = cx - R; x <= cx + R; x++) { if (!w.inb(x, y)) continue; const q = w.i(x, y); if (w.terr[q] <= T.SHALLOW || w.terr[q] >= T.HILL) continue; let d = 9; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (w.inb(x + i, y + j)) { const k = w.i(x + i, y + j); if (f.sea ? w.isSea(k) : w.isRiver(k)) d = Math.min(d, Math.hypot(i, j)); } if (d < 3.3) o.push([q % w.W, y, d]); } return o; }
+    // Só a terra junto do trecho que transbordou, com a distância até a água. Calculada uma vez por enchente.
+    floodTiles(f) { const w = this.w, cx = Math.floor(f.x / TS), cy = Math.floor(f.y / TS), R = Math.ceil((f.r || 11) + 3), o = [], A = w.reachWater(cx, cy, f.r || 11, f.sea); for (let y = Math.max(0, cy - R); y <= Math.min(w.H - 1, cy + R); y++) for (let x = cx - R; x <= cx + R; x++) { if (!w.inb(x, y)) continue; const q = w.i(x, y); if (w.terr[q] <= T.SHALLOW || w.terr[q] >= T.HILL) continue; let d = 9; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (w.inb(x + i, y + j)) { const k = w.i(x + i, y + j); if (A.has(k)) d = Math.min(d, Math.hypot(i, j)); } if (d < 3.3) o.push([q % w.W, y, d]); } return o; }
     drawFx(dt, b, img, ox, oy) {
       const w = this.w;
       for (const f of this.fx) {
@@ -457,13 +457,26 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (u.tile && u.hover) this.bracket(b, this.near(u.hover.x * TS) - ox, u.hover.y * TS - oy, TS * (u.tile || 1), TS * (u.tile || 1), u.ok === false ? '#f06050' : '#fff');
       if (u.site) { const X = this.near(u.site.x * TS) - ox, Y = u.site.y * TS - oy; b.strokeStyle = 'rgba(255,244,200,.8)'; b.lineWidth = 2; b.setLineDash([6, 6]); b.lineDashOffset = -this.t * 8; b.beginPath(); b.arc(X + 16, Y + 16, 11 * TS, 0, 7); b.stroke(); b.setLineDash([]); this.bracket(b, X, Y, 32, 32, '#f8d860'); b.drawImage(Sprites.building('center', 0, 'bando').c, X - Sprites.PAD, Y + 32 - Sprites.HMAX + 3); b.drawImage(Sprites.flame((this.t * 8 | 0) % 4), X + 8, Y); }
     }
-    tagRGB(t) { const s = this.sims.find(s => s.S.tag === t); return s ? (s.rgb ||= rgb(s.S.color || '#e85446')) : [232, 84, 70]; }
+    tagRGB(t) { const c = this.tagC ||= new Map(), k = c.get(t); if (k && k.s.S.color === k.c) return k.v; const s = this.sims.find(s => s.S.tag === t); if (s) { const v = rgb(s.S.color || '#e85446'); c.set(t, { s, c: s.S.color, v }); return v; } return s ? (s.rgb ||= rgb(s.S.color || '#e85446')) : [232, 84, 70]; }
     // Marcos de fronteira entre povos
-    drawBorders(b, ox, oy, x0, x1, y0, y1, wx) { const w = this.w; if (this.sims.length < 2) return; for (let y = y0; y <= Math.min(y1, w.H - 2); y++) for (let x = x0; x <= x1; x++) { const i = y * w.W + wx(x), o = w.own[i]; if (!o || w.bld[i]) continue; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (!w.inb(x + dx, y + dy)) continue; if (w.own[w.i(x + dx, y + dy)] === o) continue; const c = this.tagRGB(o); b.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},.8)`; const X = x * TS - ox, Y = y * TS - oy; if (dx) for (const k of [1, 9]) b.fillRect(X + (dx > 0 ? 13 : 1), Y + k, 2, 4); else for (const k of [1, 9]) b.fillRect(X + k, Y + (dy > 0 ? 13 : 1), 4, 2); } } }
-    tileRGB(i) { const w = this.w; let c = PAL[w.terr[i]][w.temp[i] < 40 && w.form !== 'regional' ? 3 : 1][1]; if (w.tree[i]) c = [60, 130, 66]; if (w.road[i]) c = [222, 190, 140]; if (w.wall[i]) c = [120, 112, 132]; if (w.bld[i]) c = w.soft[i] ? [226, 190, 90] : this.tagRGB(w.own[i]); if (w.volc.length && w.terr[i] === T.PEAK && w.volc.includes(i)) c = [255, 96, 32]; if (this.sim?.fire.has(i)) c = [255, 160, 40]; const p = Math.min(.6, w.poll[i] / 90); return p ? [lerp(c[0], 100, p), lerp(c[1], 84, p), lerp(c[2], 70, p)] : c; }
-    minimap(ctx, S) { // 1 pixel por tile
+    // Camada política: 4 pixels por tile, com a cor de cada povo por dentro e uma linha forte na fronteira. Refeita só quando o território muda.
+    politLayer() {
+      const w = this.w, W = w.W, H = w.H, p = this.pol ||= { cv: document.createElement('canvas'), t: -9 }; if (p.own === w.own && p.n === this.sims.length) return p.cv; if (p.w === w && this.t - p.t < 1.6) return p.cv; p.own = w.own; p.w = w; p.t = this.t; p.n = this.sims.length; if (p.cv.width !== W * 4 || p.cv.height !== H * 4) { p.cv.width = W * 4; p.cv.height = H * 4; }
+      const x = p.cv.getContext('2d'), im = x.createImageData(W * 4, H * 4), d = new Uint32Array(im.data.buffer), col = {}, at = (X, Y) => w.inb(X, Y) ? w.own[w.i(X, Y)] : 0, C = t => col[t] ||= (c => ({ f: (62 << 24) | (c[2] << 16) | (c[1] << 8) | c[0], g: (118 << 24) | (c[2] << 16) | (c[1] << 8) | c[0], l: (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0] }))(this.tagRGB(t)), INK = (235 << 24) | (0x33 << 16) | (0x1d << 8) | 0x2b;
+      for (let y = 0; y < H; y++) for (let X = 0; X < W; X++) { const o = w.own[y * W + X]; if (!o) continue; const c = C(o), L = at(X - 1, y) !== o, R = at(X + 1, y) !== o, U = at(X, y - 1) !== o, D = at(X, y + 1) !== o, edge = L || R || U || D, q = (y * 4) * W * 4 + X * 4; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const e0 = (L && i === 0) || (R && i === 3) || (U && j === 0) || (D && j === 3), e1 = (L && i === 1) || (R && i === 2) || (U && j === 1) || (D && j === 2); d[q + j * W * 4 + i] = e0 ? INK : e1 ? c.l : edge ? c.g : c.f; } }
+      x.putImageData(im, 0, 0); return p.cv;
+    }
+    // polit: 0 sem cores, 1 suave, 2 mapa político
+    drawPolit(c, ox, oy, z) {
+      if (!this.polit || !this.sims.length) return; const cv = this.politLayer(), w = this.w, L = w.W * TS, VW = c.canvas.width / z, VH = c.canvas.height / z, y0 = Math.max(0, Math.floor(oy / TS)), y1 = Math.min(w.H, Math.ceil((oy + VH) / TS)), lo = w.wrap ? Math.round(this.cam.x - L / 2) : 0, hi = lo + L; if (y1 <= y0) return; c.save(); c.imageSmoothingEnabled = false; c.globalAlpha = this.polit > 1 ? 1 : .62;
+      for (const k of w.wrap ? [-1, 0, 1] : [0]) { const x0 = Math.floor(Math.max(ox, lo, k * L) / TS), x1 = Math.ceil(Math.min(ox + VW, hi, (k + 1) * L) / TS); if (x1 <= x0) continue; const n = x1 - x0, m = y1 - y0; for (let t = 0; t < (this.polit > 1 ? 2 : 1); t++) c.drawImage(cv, (x0 - k * w.W) * 4, y0 * 4, n * 4, m * 4, (x0 * TS - ox) * z, (y0 * TS - oy) * z, n * TS * z, m * TS * z); } c.restore();
+    }
+    // Nome e bandeira sobre cada cidade que aparece na tela
+    drawNames(cxp, cyp, z) { if (!this.names || !this.sim || !this.polit) return; const c = this.cx, s = Math.max(2, Math.round(this.dpr * 2)); this.marks = this.sims.map(m => [m, (this.near(m.S.cx * TS + 16) - cxp) * z / s, ((m.S.cy * TS - (z >= 2 ? 34 : 14)) - cyp) * z / s]).filter(q => q[1] * s > -120 && q[1] * s < this.cv.width + 40 && q[2] * s > 0 && q[2] * s < this.cv.height + 60); this.orbitLabel(c, { s }); }
+    tileRGB(i) { const w = this.w; let c = PAL[w.terr[i]][w.temp[i] < 40 && w.form !== 'regional' ? 3 : 1][1]; if (w.tree[i]) c = [60, 130, 66]; if (w.road[i]) c = [222, 190, 140]; if (w.wall[i]) c = [120, 112, 132]; if (w.bld[i]) c = w.soft[i] ? [226, 190, 90] : this.tagRGB(w.own[i]); if (w.volc.length && w.terr[i] === T.PEAK && w.volc.includes(i)) c = [255, 96, 32]; if (this.sim?.fire.has(i)) c = [255, 160, 40]; const o = w.own[i]; if (o && this.polit && !w.bld[i]) { const t = this.tagRGB(o), W = w.W, x = i % W, O = w.own, e = (x < W - 1 && O[i + 1] !== o) || (x > 0 && O[i - 1] !== o) || (i + W < w.n && O[i + W] !== o) || (i >= W && O[i - W] !== o), k = e ? .92 : this.polit > 1 ? .68 : .42; c = [lerp(c[0], t[0], k), lerp(c[1], t[1], k), lerp(c[2], t[2], k)]; } const p = Math.min(.6, w.poll[i] / 90); return p ? [lerp(c[0], 100, p), lerp(c[1], 84, p), lerp(c[2], 70, p)] : c; }
+    minimap(ctx, S, bare) { // 1 pixel por tile; bare = sem a moldura da câmera
       const w = this.w, im = ctx.createImageData(w.W, w.H), d = im.data, troops = () => { for (const c of this.sim?.planet?.camps || []) { const s = this.sim.planet.byTag(c.a), p = s && this.campAt(c, 0); if (p && (s === this.sim || c.t === this.sim.S.tag || this.sim.S.watch || this.sim.planet.known(this.sim, s))) { const x = Math.round(p.x / TS), y = Math.round(p.y / TS); ctx.fillStyle = '#2b1d33'; ctx.fillRect(x - 2, y - 2, 5, 5); ctx.fillStyle = s.S.color; ctx.fillRect(x - 1, y - 1, 3, 3); } } }; for (let i = 0; i < w.n; i++) { const c = this.tileRGB(i), o = i * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; } ctx.putImageData(im, 0, 0); troops();
-      const vw = this.cv.width / this.cam.z / TS, vh = this.cv.height / this.cam.z / TS; if (this.orbit) return; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; for (const o of w.wrap ? [-w.W, 0, w.W] : [0]) ctx.strokeRect(Math.round(this.cam.x / TS - vw / 2) + o + .5, Math.round(this.cam.y / TS - vh / 2) + .5, Math.round(vw), Math.round(vh));
+      const vw = this.cv.width / this.cam.z / TS, vh = this.cv.height / this.cam.z / TS; if (this.orbit || bare) return; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; for (const o of w.wrap ? [-w.W, 0, w.W] : [0]) ctx.strokeRect(Math.round(this.cam.x / TS - vw / 2) + o + .5, Math.round(this.cam.y / TS - vh / 2) + .5, Math.round(vw), Math.round(vh));
     }
   }
   const SS_INK = '#2b1d33';

@@ -24,7 +24,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     }
 
     /* 2. Relevo: continentes altos, fundos oceânicos baixos e o que acontece nas divisas */
-    const elev = new Float32Array(n), conv = new Float32Array(n), soft = shape === 'continentes' ? .05 : .075;
+    const elev = new Float32Array(n), conv = new Float32Array(n), /* força da divisa entre placas, colidindo ou se afastando */ soft = shape === 'continentes' ? .05 : .075;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, u = (x + .5) / W + (noise(x, y, .045, seed + 90, 4) - .5) * .3, v = (y + .5) / H + (noise(x, y, .045, seed + 140, 4) - .5) * .3;
       let A = null, B = null, a = 9, b = 9, sw = 0, sl = 0; for (const p of plates) { const d = Math.hypot(dx(u, p.u), v - p.v); if (d < a) { B = A; b = a; A = p; a = d; } else if (d < b) { B = p; b = d; } }
@@ -39,7 +39,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
       if (cores) { let p = 9, q = 9; for (const k of cores) { const d = Math.hypot(dx(u, k.u), v - k.v); if (d < p) { q = p; p = d; } else if (d < q) q = d; } e = e * .75 + Math.min(.42, (q - p) * 2.4) - p * .55 - Math.max(0, 1 - (q - p) / .06) * .9; } // mar aberto entre os continentes
       if (!ball && !flat && shape !== 'lagos' && shape !== 'costa') { const q = Math.max(Math.abs((x + .5) / W - .5), Math.abs((y + .5) / H - .5)) * 2; e -= Math.max(0, q - .74) * 2; }
       if (ball) { const q = Math.abs((y + .5) / H - .5) * 2; e -= Math.max(0, q - .78) * 1.8; } if (flat) { const q = Math.hypot(x - W / 2, y - H / 2) / (W / 2); e -= Math.max(0, q - .72) * 2; }
-      elev[i] = e; conv[i] = Math.max(0, c) * edge;
+      elev[i] = e; conv[i] = Math.max(0, c) * edge; w.fault[i] = clamp(Math.abs(c) * edge * 210, 0, 255);
     }
 
     /* 3. Nível do mar e faixas de altura, por proporção: "água 45" cobre mais ou menos 45% */
