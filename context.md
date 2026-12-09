@@ -55,7 +55,7 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - Os povos precisam ser fáceis de distinguir no mapa e do espaço.
 
 **Eventos globais**
-- O fim do mundo é um segredo raro, não um ciclo: uma partida comum pode não ver nenhum. Atinge todos, tem resposta possível e nunca apaga o último povo.
+- O fim do mundo é um segredo raro, não um ciclo: uma partida comum pode não ver nenhum. Atinge todos e, se não for evitado, acaba mesmo com o mundo e com a partida. Evitar é possível e difícil; convocado no Sandbox, é certo.
 - Com a frequência de desastres em zero, só a guerra nuclear pode acontecer, porque é obra dos povos.
 - A mente de uma era surge no máximo uma vez por mundo.
 - Uniões impedem guerra entre os membros. Quem quer atacar precisa romper antes e paga com a confiança dos outros.
@@ -65,6 +65,7 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 - Cada região tem estações próprias. Neve não aparece nos trópicos, que têm chuva e seca.
 
 **Desastres e guerra**
+- Catástrofe quebra o que está no lugar, de qualquer povo, e o estrago precisa ser visível nos prédios e próprio de cada uma.
 - O estrago segue o material: enchente leva lavoura e barro, poupa pedra.
 - Escassez prolongada leva a negociar, lutar, migrar ou definhar.
 - Guerra tem consequência visível: cerco, mortos, ruínas, refugiados, covas e balanço no fim. Há trégua entre os mesmos povos depois da paz, e ninguém segue atacando um punhado de sobreviventes.
@@ -83,7 +84,7 @@ Um jogo de navegador cozy, em pixel art 16-bits e visão de cima, em que uma soc
 
 ## Estado atual
 
-- Todos os sistemas acima estão no jogo, cobertos por 83 testes.
+- Todos os sistemas acima estão no jogo, cobertos por 85 testes.
 - O Clã guerreiro e os Trocadores de conchas seguem mais lentos que os outros, mas sobrevivem: um aprende conquistando, o outro comprando. Cada povo sente a vida conforme seus valores, como a honra das armas ou o gosto pelo ofício.
 - Campanhas militares saem sozinhas, conforme a postura escolhida no conselho.
 - Há três espaços com salvamento automático e exclusão, além de baixar e abrir mundos em arquivo.

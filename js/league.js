@@ -46,7 +46,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   const baseFate = PP.fateMonth, baseInit = PP.initFate, baseDrop = PP.drop, baseDeter = PP.deter, baseDeclare = PP.declare, baseMods = PP.mods, baseEnd = PP.endWar;
   Object.assign(PP, {
     initFate(f) { baseInit.call(this, f); this.fate.unions ||= []; this.fate.big ||= null; this.fate.ww ||= null; },
-    fateMonth() { baseFate.call(this); const b = this.fate.big; if (b && this.now >= b.due) this.crown(b); if (this.fate.ww) this.wwMonth(); if (this.now % 12 === 9) { this.mindYear(); this.wwYear(); this.unionYear(); } },
+    fateMonth() { baseFate.call(this); if (this.fate.doom?.fall) return; const b = this.fate.big; if (b && this.now >= b.due) this.crown(b); if (this.fate.ww) this.wwMonth(); if (this.now % 12 === 9) { this.mindYear(); this.wwYear(); this.unionYear(); } },
     drop(g) { baseDrop.call(this, g); const t = g.S.tag, f = this.fate; if (!f) return; for (const u of [...f.unions]) if (u.tags.includes(t)) this.leave(u, t); if (f.ww) for (const k of ['a', 'b']) f.ww[k] = f.ww[k].filter(q => q !== t); },
 
     mindYear() { const f = this.fate, rng = this.rng; if (f.mind || f.big || this.now < 600 || this.lead() < 2 || !rng.chance(.0005)) return; this.mind(rng.weighted(this.sims, s => (s.S.vals.curio / 50) ** 2 * (1 + s.st.cov.school) * (s.S.people.length > 30 ? 1 : 0))); },

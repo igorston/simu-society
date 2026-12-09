@@ -124,7 +124,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
   // Cada povo fala; a tela mostra o que se acompanha e as notícias do mundo
   function onWatch(s, t, d) {
     if (G.mode !== 'play') return; if (t === 'host') { G.sim = d.to; if (!G.eye || G.eye === s) setEye(d.to, false); toast('bad', '', `${esc(s.S.name)} não existe mais. A história segue com os outros.`, 6000); return; } if (t === 'people') { d.s.on((q, e) => onWatch(d.s, q, e)); return; } if (t === 'decision') return; const host = s === G.sim, me = s === eye(), lone = !(G.sim.planet?.guests.length);
-    if (t === 'year') { if (host && s.S.month % 60 === 0) save(); return; } if (t === 'over') { if (host && lone) onSim(t, d); return; } if (t === 'quiet') { if (!d.src || d.src !== eye().S.tag) rd.event(t, d); return; } if (t === 'launch') { rd.event(t, d); toast('era', `${esc(s.S.name)} parte para as estrelas`, 'Da fogueira ao céu. Os outros olham para cima.', 9000); return; }
+    if (t === 'year') { if (host && s.S.month % 60 === 0) save(); return; } if (t === 'over') { if (host && (lone || d.fim)) onSim(t, d); return; } if (t === 'quiet') { if (!d.src || d.src !== eye().S.tag) rd.event(t, d); return; } if (t === 'launch') { rd.event(t, d); toast('era', `${esc(s.S.name)} parte para as estrelas`, 'Da fogueira ao céu. Os outros olham para cima.', 9000); return; }
     if (G.tour && G.tourT > 10 && (t === 'fx' || t === 'era' || t === 'path' || t === 'econ' || t === 'crisis') && s.S.people.length && s !== eye()) { G.tourT = 0; setEye(s, false); rd.focus(d.x ?? s.S.cx, d.y ?? s.S.cy); onSim(t, d); return; }
     if (me) { if (t === 'log' || t !== 'dip' || host) onSim(t, d); } else if (host && t === 'log' && d.w) chron(d); else if (host && (t === 'dip' || t === 'doom' || t === 'fate')) onSim(t, d); else if (host && t === 'fx') rd.event('quiet', d);
   }
@@ -147,7 +147,7 @@ var SS = globalThis.SS || (globalThis.SS = {});
     else if (type === 'moved') { rd.actors.clear(); rd.focus(d.x, d.y); snd.play('era'); toast('era', 'Uma nova terra', 'O povo deixou as casas antigas e acendeu outra fogueira.', 7000); }
     else if (type === 'contact') { if (d.rel !== 'guerra') { snd.play(d.rel === 'parasita' ? 'bad' : 'era'); toast(d.rel === 'simbiose' ? 'good' : d.rel === 'parasita' ? 'bad' : 'era', d.name || 'Eles se foram', d.text, 9000); } }
     else if (type === 'tech') snd.play('tech'); else if (type === 'built') { if (G.speed < 8 && !d.up) snd.play('build'); }
-    else if (type === 'decision') ask(); else if (type === 'over') { snd.play('end'); modal(UI.ending(sim, false)); save(); }
+    else if (type === 'decision') ask(); else if (type === 'over') { snd.play('end'); setTimeout(() => { if (G.sim?.S.over && G.mode === 'play') whenFree(() => modal(UI.ending(G.sim, false))); }, d.fim ? 4000 : 0); save(); }
     else if (type === 'launch') { snd.play('launch'); G.speed = Math.min(G.speed || 1, 1); setTimeout(() => { if (G.sim === sim && G.mode === 'play') whenFree(() => modal(UI.ending(sim, true))); }, 12500); }
     else if (type === 'year') { if (sim.S.month % 60 === 0) save(); }
   }
